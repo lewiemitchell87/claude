@@ -1,0 +1,100 @@
+# Research team playbook — daily Betfair pre-match trade sheet
+
+Run once a day, ~24 hours before the next day's kick-offs. The output is a
+**trade sheet of ideas to verify and place manually** on Betfair Exchange.
+Nothing is placed automatically.
+
+## The team
+
+| Role | Who | Job |
+|---|---|---|
+| **Quant desk** | `footyvalue research` | Fit ratings, pull Betfair back/lay + sharp prices, generate and stake ideas |
+| **Scouts** | parallel research agents (one per fixture cluster) | Team news, line-ups, motivation, conditions — confirm or kill each idea |
+| **Market analyst** | lead session | Sanity-check prices vs sharp market, liquidity, minimum acceptable prices |
+| **Risk manager** | lead session + `build_shortlist` caps | Exposure caps, correlation, final stakes |
+| **Editor** | lead session | Publish the trade sheet page and send a push notification |
+
+## Strategies the desk looks for
+
+1. **Under trade-out at kick-off (primary).** Back Under 1.5 / 2.5 / 3.5 at the
+   kick-off price; if 0-0 at 10–15', lay back to green up; if a goal goes in,
+   close for the stated loss (don't hope). Only proposed when the model
+   expects fewer goals than the market (trade EV > 0 using *market* exit
+   prices). Note: trading out at 10–15' keeps only a slice of the edge versus
+   holding — the sheet shows both `trade EV` and `hold-to-FT EV`.
+2. **Pre-match price trade.** Betfair price sits ≥3% outside the Pinnacle
+   (sharp) fair price — back-to-lay or lay-to-back expecting convergence before
+   kick-off. Stronger when the model agrees.
+3. **Value position.** Model blended with sharp fair (default 40% model)
+   beats the Betfair back or lay price after commission by ≥3% EV.
+
+## Daily procedure (lead session)
+
+1. **Quant run**
+   ```bash
+   pip install -q -r requirements.txt
+   python -m footyvalue.cli research --hours-from 14 --hours-to 38 --bankroll <BANKROLL> --commission <RATE>
+   ```
+   (Run at ~10:00 UK → covers kick-offs from midnight to midnight tomorrow.)
+   Output: `reports/<date>/shortlist.json` and `trade_sheet.md`.
+   If `ODDS_API_KEY` is missing or hosts are blocked, **stop and report exactly
+   what is blocked** — never substitute made-up prices.
+
+2. **Scout briefs** — split the shortlist (max ~15 fixtures) into groups of 3–5
+   and give each scout agent the fixtures, idea type, and these checks:
+   - Confirmed/expected absences: first-choice GK, centre-backs, main strikers,
+     penalty taker. Recent suspensions.
+   - Rotation risk: European/cup fixture in the previous or next 4 days,
+     manager comments.
+   - Manager change in last 4 weeks; tactical style (high press / early tempo
+     raises early-goal risk — important for Under trade-outs).
+   - Motivation: title, Europe, relegation, dead rubber, derby.
+   - Conditions: heavy rain, strong wind, poor pitch (tend to suppress goals),
+     artificial surface.
+   - Anything the market knows that the model can't (takeover, unrest, travel).
+   Each scout returns per idea: **CONFIRM / DOWNGRADE (halve stake) / KILL**
+   with one-line reasons and source links. No source → treat as unknown, not
+   as confirmation.
+
+3. **Market analyst**
+   - For Under trade-outs, the sheet's `break-even entry` is the **minimum
+     price to accept at kick-off**. If Betfair is below it at KO, don't enter.
+   - Flag low-liquidity leagues (`liquidity: low` in `footyvalue/leagues.py`):
+     stakes must fit the matched volume visible on Betfair; spreads widen.
+   - Prices marked as from another book (not `betfair_ex`) must be confirmed on
+     Betfair.
+
+4. **Risk manager** — defaults (from `ResearchConfig`): ≤2% bankroll per
+   position, ≤3% per fixture, ≤10% total per day; one position per
+   fixture/market/selection; Under trade-out risk is quoted as the stake (a
+   two-goal burst before exit loses it all). After scout verdicts, re-check
+   caps and drop correlated positions (e.g. Under trade + lay Over in the same
+   match = one bet).
+
+5. **Editor** — publish the final sheet as a page (Artifact) with:
+   - Header: date, window, bankroll, commission, credits remaining.
+   - **Final trades** table: KO, fixture, league, strategy, exact instruction
+     (side, market, entry price/min price, exit rule), stake, scout verdict
+     + reason, confidence.
+   - Killed/downgraded ideas with reasons.
+   - Data warnings (skipped fixtures, unmatched names, missing prices).
+   - Standing footer: model limitations + responsible gambling line.
+   Then send a short push notification: number of trades and the link.
+
+## Record-keeping (so we learn whether it works)
+
+Log every placed trade in `journal/trades.csv`
+(`date,fixture,strategy,market,selection,side,entry,exit,stake,pnl,closing_price`).
+Weekly: compare entry vs Betfair closing price (**CLV**) per strategy — a
+strategy that doesn't beat the close over 100+ trades has no edge; cut it.
+
+## Honest limits
+
+- The goals model knows results only — not line-ups, injuries, xG, or
+  referees. That's why the scouts exist and why value positions are blended
+  heavily toward the sharp market.
+- The Odds API gives Betfair prices with no matched-volume data, and Betfair
+  totals may be missing for some leagues (then a bookmaker price is used as a
+  proxy and flagged).
+- Expect most days to produce few or zero high-quality ideas. A thin sheet is
+  a feature, not a bug.

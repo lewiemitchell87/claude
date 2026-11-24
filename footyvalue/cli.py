@@ -16,6 +16,10 @@ Examples
 
     # Run the bundled, offline end-to-end demo (no network, no API key)
     python -m footyvalue.cli demo
+
+    # Daily pre-match research run (needs ODDS_API_KEY) / offline demo
+    python -m footyvalue.cli research --hours-to 36 --bankroll 1000
+    python -m footyvalue.cli research --demo
 """
 
 from __future__ import annotations
@@ -299,6 +303,44 @@ def cmd_demo(args) -> int:
     return 0
 
 
+def cmd_research(args) -> int:
+    """Daily pre-match research run (quant desk): writes shortlist + trade sheet."""
+    from datetime import datetime, timezone
+    from .research import (FileOddsSource, LeagueModel, ResearchConfig, http_text_fetcher,
+                           render_markdown, run_research, write_outputs)
+    from .leagues import League
+
+    cfg = ResearchConfig(
+        hours_from=args.hours_from, hours_to=args.hours_to,
+        groups=args.groups.split(",") if args.groups else None,
+        league_keys=args.leagues.split(",") if args.leagues else None,
+        bankroll=args.bankroll, commission=args.commission, model_weight=args.model_weight,
+        cache_dir=args.cache_dir,
+    )
+    if args.demo:
+        demo = League("demo_league", "Demo League (SYNTHETIC)", "Nowhere", "DEMO")
+        matches = load_matches_csv(os.path.join(EXAMPLES_DIR, "sample_history.csv"))
+        ratings = fit_dixon_coles(matches, xi=0.0)
+        games = {t: 99 for t in ratings.teams}
+        res = run_research(cfg, FileOddsSource(os.path.join(EXAMPLES_DIR, "sample_odds_events.json")),
+                           fetch_history=lambda url: "", now=datetime(2026, 1, 10, 9, 0, tzinfo=timezone.utc),
+                           league_models={"demo_league": LeagueModel(demo, ratings, games, len(matches))},
+                           leagues=[demo])
+    else:
+        from .data.odds_api import OddsApiResearchClient
+        try:
+            client = OddsApiResearchClient()
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        res = run_research(cfg, client, http_text_fetcher(os.path.join(cfg.cache_dir, "history")))
+    out_dir = args.out or os.path.join("reports", res.generated_at[:10] + ("-demo" if args.demo else ""))
+    jpath, mpath = write_outputs(res, out_dir)
+    print(render_markdown(res))
+    print(f"Wrote {jpath} and {mpath}")
+    return 0
+
+
 # --------------------------------------------------------------------------- #
 # Argument parsing
 # --------------------------------------------------------------------------- #
@@ -399,6 +441,21 @@ def build_parser() -> argparse.ArgumentParser:
     # demo
     d = sub.add_parser("demo", help="Run the bundled offline end-to-end demo")
     d.set_defaults(func=cmd_demo)
+
+    # research
+    r = sub.add_parser("research", help="Daily pre-match research run (trade sheet)")
+    r.add_argument("--demo", action="store_true", help="Offline run on bundled SYNTHETIC prices")
+    r.add_argument("--groups", help="Comma list of league groups: uk,big5,europe (default all)")
+    r.add_argument("--leagues", help="Comma list of Odds API sport keys (overrides groups)")
+    r.add_argument("--hours-from", type=float, default=0.0)
+    r.add_argument("--hours-to", type=float, default=36.0)
+    r.add_argument("--bankroll", type=float, default=1000.0)
+    r.add_argument("--commission", type=float, default=0.05, help="Betfair commission rate")
+    r.add_argument("--model-weight", type=float, default=0.4,
+                   help="Weight on model vs sharp-market fair for value positions")
+    r.add_argument("--cache-dir", default="data_cache")
+    r.add_argument("--out", help="Output dir (default reports/<date>)")
+    r.set_defaults(func=cmd_research)
 
     return p
 

@@ -24,6 +24,9 @@ import numpy as np
 
 from .scoreline import score_matrix
 
+# numpy 2.x renamed trapz -> trapezoid.
+_trapezoid = getattr(np, "trapezoid", None) or getattr(np, "trapz")
+
 DEFAULT_TOTAL_MINUTES = 90.0
 
 
@@ -46,11 +49,11 @@ def remaining_fraction(
 
     grid = np.linspace(0.0, total_minutes, int(total_minutes) + 1)
     weights = np.array([max(0.0, float(intensity(t))) for t in grid])
-    full = np.trapz(weights, grid)
+    full = _trapezoid(weights, grid)
     if full <= 0.0:
         return (total_minutes - minute) / total_minutes
     mask = grid >= minute
-    remaining = np.trapz(weights[mask], grid[mask])
+    remaining = _trapezoid(weights[mask], grid[mask])
     return float(remaining / full)
 
 

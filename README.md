@@ -235,6 +235,34 @@ python -m footyvalue.cli inplay --ratings ratings.json \
 (For continuous in-play scanning, feed live scores + live odds into
 `scan_fixtures` with `minute`/`home_goals`/`away_goals` per fixture.)
 
+### 6. Daily Betfair research run (trade sheet)
+
+`research` is the quant desk behind the daily research team (see
+[`research/PLAYBOOK.md`](research/PLAYBOOK.md)). For every covered league
+(all UK divisions on the feed, the Big 5 + second tiers, and most other
+European top flights — see `footyvalue/leagues.py`) with fixtures in the
+window it fits ratings from football-data.co.uk, pulls **Betfair Exchange back
+and lay** prices plus Pinnacle/bookmaker prices from The Odds API, and writes a
+capped, staked shortlist of three idea types:
+
+- **Under trade-out at KO** — back Under 1.5/2.5/3.5 at kick-off, lay off at
+  10–15' if 0-0. Outcome probabilities come from the model; exit prices from the
+  market's own goal expectation, so with no edge the trade is ~0 EV minus
+  commission. Shows break-even entry price, green/one-goal returns, and
+  hold-to-FT EV for comparison.
+- **Pre-match price trade** — Betfair price ≥3% outside Pinnacle fair.
+- **Value position** — model blended with sharp fair vs Betfair back/lay.
+
+```bash
+export ODDS_API_KEY=your_key_here
+python -m footyvalue.cli research --hours-from 14 --hours-to 38 --bankroll 1000 --commission 0.05
+python -m footyvalue.cli research --demo          # offline, SYNTHETIC prices
+```
+
+Writes `reports/<date>/shortlist.json` and `trade_sheet.md`. Odds API cost is
+~3 credits per league with fixtures (markets `h2h,h2h_lay,totals`, ≤10 named
+bookmakers); covering ~25 leagues daily needs a paid tier.
+
 ## Fixtures JSON format
 
 ```json
@@ -289,6 +317,10 @@ footyvalue/
   value.py        EV, edge, Kelly; back + lay (exchange) value detection
   backtest.py     Walk-forward backtester with CLV / ROI / drawdown metrics
   scanner.py      Continuous pre-game value scanner (poll, dedup, alert)
+  trading.py      Under trade-out, price-trade and blended value analytics
+  research.py     Daily research pipeline (quant desk) + trade sheet output
+  leagues.py      League registry (Odds API key <-> football-data code)
+  teams.py        Team-name resolution between feeds
   engine.py       Orchestration (ratings + odds -> ranked value bets)
   odds.py         Odds<->prob, overround (vig) removal
   cli.py          Command-line interface (fit/scan/inplay/backtest/watch/demo)
@@ -304,7 +336,7 @@ examples/
   sample_backtest.csv          Bundled results+odds for backtesting
   sample_international.csv      Sample international results (for tests)
   ratings_international.json    Pre-built international ratings (live-ready)
-tests/                         95 tests covering the maths and pipeline
+tests/                         117 tests covering the maths and pipeline
 ```
 
 ## Modelling notes & limitations

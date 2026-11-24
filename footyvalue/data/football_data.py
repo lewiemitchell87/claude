@@ -51,8 +51,29 @@ def _rows_to_matches(rows, columns) -> List[Match]:
 
 def load_matches_from_string(text: str, columns: Optional[dict] = None) -> List[Match]:
     columns = {**DEFAULT_COLUMNS, **(columns or {})}
-    reader = csv.DictReader(io.StringIO(text))
+    reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
     return _rows_to_matches(reader, columns)
+
+
+# The "extra leagues" files (football-data.co.uk/new/XXX.csv) use short names.
+EXTRA_COLUMNS = {
+    "date": "Date",
+    "home": "Home",
+    "away": "Away",
+    "home_goals": "HG",
+    "away_goals": "AG",
+}
+
+
+def load_matches_auto(text: str) -> List[Match]:
+    """Load either football-data schema, detected from the header row."""
+    header = text.lstrip("﻿").split("\n", 1)[0]
+    cols = [c.strip() for c in header.split(",")]
+    if "HomeTeam" in cols:
+        return load_matches_from_string(text)
+    if "Home" in cols and "HG" in cols:
+        return load_matches_from_string(text, EXTRA_COLUMNS)
+    raise ValueError("Unrecognised results CSV header: " + header[:120])
 
 
 def load_matches_csv(path: str, columns: Optional[dict] = None) -> List[Match]:

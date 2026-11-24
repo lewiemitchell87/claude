@@ -182,3 +182,115 @@ class OddsApiClient:
                 )
             )
         return fixtures
+
+
+# --------------------------------------------------------------------------- #
+# Per-bookmaker parsing (exchange back AND lay) for the daily research run.
+# --------------------------------------------------------------------------- #
+LAY_SUFFIX = "_lay"
+
+
+def parse_event_books(event: dict) -> Dict[str, Dict[str, Dict[str, float]]]:
+    """``{bookmaker_key: {market: {selection: odds}}}`` for one event.
+
+    Exchange lay markets (Odds API keys ending ``_lay``, e.g. ``h2h_lay``) are
+    stored under ``"<market>__lay"`` (e.g. ``"match_odds__lay"``).
+    """
+    home = event.get("home_team", "")
+    away = event.get("away_team", "")
+    out: Dict[str, Dict[str, Dict[str, float]]] = {}
+    for book in event.get("bookmakers", []):
+        bkey = (book.get("key") or book.get("title") or "?").lower()
+        mk_out = out.setdefault(bkey, {})
+        for market in book.get("markets", []):
+            key = market.get("key", "")
+            lay = key.endswith(LAY_SUFFIX)
+            base = key[: -len(LAY_SUFFIX)] if lay else key
+            suffix = "__lay" if lay else ""
+            for o in market.get("outcomes", []):
+                name, price = o.get("name"), o.get("price")
+                if price is None:
+                    continue
+                if base == _H2H:
+                    sel = "home" if name == home else "away" if name == away else (
+                        "draw" if (name or "").lower() == "draw" else None)
+                    if sel:
+                        mk_out.setdefault("match_odds" + suffix, {})[sel] = float(price)
+                elif base == _TOTALS:
+                    point = o.get("point")
+                    nm = (name or "").lower()
+                    if point is not None and nm in ("over", "under"):
+                        mk_out.setdefault(f"over_under_{float(point)}" + suffix, {})[nm] = float(price)
+                elif base == _BTTS:
+                    nm = (name or "").lower()
+                    if nm in ("yes", "no"):
+                        mk_out.setdefault("btts" + suffix, {})[nm] = float(price)
+    return out
+
+
+@dataclass
+class EventBooks:
+    event_id: str
+    sport: str
+    home: str
+    away: str
+    commence_time: str
+    books: Dict[str, Dict[str, Dict[str, float]]] = field(default_factory=dict)
+
+
+class OddsApiResearchClient(OddsApiClient):
+    """Adds the calls the daily research run needs, with credit tracking.
+
+    Credit cost per odds call = (#markets) x (#regions, or ceil(#bookmakers/10));
+    ``/sports`` and ``/events`` are free. ``self.remaining`` holds the last
+    ``x-requests-remaining`` header value.
+    """
+
+    remaining: Optional[str] = None
+    used: Optional[str] = None
+
+    def _get(self, path: str, params: dict, timeout: float = 30.0):
+        import requests  # lazy
+
+        params = {"apiKey": self.api_key, **params}
+        resp = requests.get(f"{self.base_url}{path}", params=params, timeout=timeout)
+        resp.raise_for_status()
+        self.remaining = resp.headers.get("x-requests-remaining", self.remaining)
+        self.used = resp.headers.get("x-requests-used", self.used)
+        return resp.json()
+
+    def list_sports(self) -> List[dict]:
+        return self._get("/sports", {})
+
+    def list_events(self, sport: str, commence_from: str, commence_to: str) -> List[dict]:
+        return self._get(f"/sports/{sport}/events",
+                         {"commenceTimeFrom": commence_from, "commenceTimeTo": commence_to})
+
+    def fetch_event_books(
+        self,
+        sport: str,
+        commence_from: str,
+        commence_to: str,
+        bookmakers: Sequence[str] = ("betfair_ex_uk", "pinnacle", "smarkets", "matchbook",
+                                     "williamhill", "paddypower", "skybet", "bet365"),
+        markets: str = "h2h,h2h_lay,totals",
+    ) -> List[EventBooks]:
+        events = self._get(f"/sports/{sport}/odds", {
+            "bookmakers": ",".join(bookmakers),
+            "markets": markets,
+            "oddsFormat": "decimal",
+            "commenceTimeFrom": commence_from,
+            "commenceTimeTo": commence_to,
+        })
+        return [events_to_books(e, sport) for e in events]
+
+
+def events_to_books(event: dict, sport: str = "") -> EventBooks:
+    return EventBooks(
+        event_id=event.get("id", ""),
+        sport=event.get("sport_key", sport),
+        home=event.get("home_team", ""),
+        away=event.get("away_team", ""),
+        commence_time=event.get("commence_time", ""),
+        books=parse_event_books(event),
+    )
