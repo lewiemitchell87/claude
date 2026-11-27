@@ -75,3 +75,16 @@ def test_csv_parser_skips_blank_rows():
     text = "Date,HomeTeam,AwayTeam,FTHG,FTAG\n01/01/2024,A,B,2,1\n,,,,\n02/01/2024,B,A,0,0\n"
     matches = load_matches_from_string(text)
     assert len(matches) == 2
+
+
+def test_fit_is_calibrated_to_average_goals():
+    """Regression: without an intercept the fit under-predicted total goals."""
+    import os
+    import numpy as np
+    from footyvalue.data.football_data import load_matches_csv
+    path = os.path.join(os.path.dirname(__file__), "..", "examples", "sample_backtest.csv")
+    ms = load_matches_csv(path)
+    r = fit_dixon_coles(ms)
+    actual = np.mean([m.home_goals + m.away_goals for m in ms])
+    pred = np.mean([sum(r.expected_goals(m.home, m.away)) for m in ms])
+    assert abs(pred - actual) / actual < 0.03

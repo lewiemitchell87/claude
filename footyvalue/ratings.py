@@ -3,8 +3,8 @@
 We fit a Dixon-Coles model by (time-weighted) maximum likelihood. Each team has
 an ``attack`` and ``defence`` rating; the expected goals for a fixture are::
 
-    lambda_home = exp(home_advantage + attack[home] - defence[away])
-    lambda_away = exp(                 attack[away] - defence[home])
+    lambda_home = exp(intercept + home_advantage + attack[home] - defence[away])
+    lambda_away = exp(intercept +                  attack[away] - defence[home])
 
 Recent matches are weighted more heavily via an exponential time-decay ``xi``
 (per day), as recommended by Dixon & Coles, so the ratings track current form.
@@ -66,6 +66,7 @@ class TeamRatings:
     home_advantage: float
     rho: float = 0.0
     teams: List[str] = field(default_factory=list)
+    intercept: float = 0.0   # log of the league's base scoring rate
 
     def expected_goals(self, home: str, away: str, neutral: bool = False) -> Tuple[float, float]:
         """Expected goals ``(lambda_home, lambda_away)`` for a fixture.
@@ -78,8 +79,8 @@ class TeamRatings:
         dh = self.defence.get(home, 0.0)
         da = self.defence.get(away, 0.0)
         adv = 0.0 if neutral else self.home_advantage
-        lam_home = np.exp(adv + ah - da)
-        lam_away = np.exp(aa - dh)
+        lam_home = np.exp(self.intercept + adv + ah - da)
+        lam_away = np.exp(self.intercept + aa - dh)
         return float(lam_home), float(lam_away)
 
     def market_probabilities(self, home: str, away: str, max_goals: int = 10,
@@ -95,6 +96,7 @@ class TeamRatings:
             "attack": self.attack,
             "defence": self.defence,
             "home_advantage": self.home_advantage,
+            "intercept": self.intercept,
             "rho": self.rho,
             "teams": self.teams,
         }
@@ -111,6 +113,7 @@ class TeamRatings:
             attack=data["attack"],
             defence=data["defence"],
             home_advantage=data["home_advantage"],
+            intercept=data.get("intercept", 0.0),
             rho=data.get("rho", 0.0),
             teams=data.get("teams", list(data["attack"].keys())),
         )
@@ -181,18 +184,19 @@ def fit_dixon_coles(
     mask10 = (hg == 1) & (ag == 0)
     mask11 = (hg == 1) & (ag == 1)
 
-    # Parameter layout: [attack(n), defence(n), home_advantage, rho]
+    # Parameter layout: [attack(n), defence(n), home_advantage, rho, intercept]
     def unpack(params):
         attack = params[:n]
         defence = params[n : 2 * n]
         home_adv = params[2 * n]
         rho = params[2 * n + 1] if fit_rho else 0.0
-        return attack, defence, home_adv, rho
+        intercept = params[2 * n + 2]
+        return attack, defence, home_adv, rho, intercept
 
     def neg_log_likelihood(params):
-        attack, defence, home_adv, rho = unpack(params)
-        lam = np.exp(home_adv * home_adv_mult + attack[home_idx] - defence[away_idx])
-        mu = np.exp(attack[away_idx] - defence[home_idx])
+        attack, defence, home_adv, rho, intercept = unpack(params)
+        lam = np.exp(intercept + home_adv * home_adv_mult + attack[home_idx] - defence[away_idx])
+        mu = np.exp(intercept + attack[away_idx] - defence[home_idx])
 
         tau = np.ones_like(lam)
         tau[mask00] = 1.0 - lam[mask00] * mu[mask00] * rho
@@ -213,10 +217,12 @@ def fit_dixon_coles(
         penalty = reg * (np.sum(attack ** 2) + np.sum(defence ** 2))
         return -np.sum(weights * ll) + penalty
 
-    x0 = np.zeros(2 * n + 2)
+    x0 = np.zeros(2 * n + 3)
     x0[2 * n] = 0.25  # sensible initial home advantage in log-goals
+    x0[2 * n + 2] = 0.2  # ~1.2 goals per side
     bounds = [(-3.0, 3.0)] * (2 * n) + [(-1.0, 1.0)]  # attack/defence, home_adv
     bounds += [(-0.2, 0.2)] if fit_rho else [(0.0, 0.0)]
+    bounds += [(-2.0, 2.0)]  # intercept (log base goal rate)
 
     result = minimize(
         neg_log_likelihood,
@@ -226,10 +232,13 @@ def fit_dixon_coles(
         options={"maxiter": max_iter},
     )
 
-    attack, defence, home_adv, rho = unpack(result.x)
-    # Centre the ratings (purely cosmetic; predictions are shift-invariant).
-    attack = attack - attack.mean()
-    defence = defence - defence.mean()
+    attack, defence, home_adv, rho, intercept = unpack(result.x)
+    # Centre the ratings and fold the offset into the intercept so predictions
+    # are unchanged: exp(I + a - d) == exp((I + ma - md) + (a - ma) - (d - md)).
+    ma, md = attack.mean(), defence.mean()
+    attack = attack - ma
+    defence = defence - md
+    intercept = intercept + ma - md
 
     return TeamRatings(
         attack={t: float(attack[i]) for t, i in index.items()},
@@ -237,4 +246,5 @@ def fit_dixon_coles(
         home_advantage=float(home_adv),
         rho=float(rho),
         teams=teams,
+        intercept=float(intercept),
     )
