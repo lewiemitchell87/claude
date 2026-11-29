@@ -171,3 +171,93 @@ def test_unmatched_team_is_skipped_not_priced():
     rep = analyse_fixture(EventBooks("x", "demo_league", "Zzyzx United", "Lions", "2026-01-10T15:00:00Z"),
                           lm, ResearchConfig())
     assert rep.skipped and "Zzyzx" in rep.skipped
+
+
+# --- fixes from the first live runs -------------------------------------------
+@pytest.mark.parametrize("feed,expected", [
+    ("Celta Fortuna", "Celta B"),          # was mis-matched to La Coruna
+    ("Deportivo La Coruña", "La Coruna"),
+    ("Union Saint-Gilloise", "St. Gilloise"),
+    ("Basaksehir", "Buyuksehyr"),
+    ("Erzurum BB", "Erzurumspor"),
+    ("Vitória SC", "Guimaraes"),
+    (" Zagłębie Lubin", "Zaglebie"),       # leading space + Polish ł
+    ("Bodø/Glimt", "Bodo/Glimt"),
+])
+def test_resolve_live_run_names(feed, expected):
+    known = ["Celta B", "Celta", "La Coruna", "St. Gilloise", "Gent", "Buyuksehyr", "Erzurumspor",
+             "Guimaraes", "Zaglebie", "Zaglebie Sosnowiec", "Bodo/Glimt", "Molde"]
+    assert resolve(feed, known) == expected
+
+
+def test_fuzzy_needs_shared_word_and_respects_reserves():
+    assert resolve("Celta Fortuna", ["La Coruna", "Oviedo"]) is None
+    assert resolve("Real Madrid Castilla", ["Real Madrid", "Getafe"]) is None
+    assert resolve("Real Sociedad B", ["Sociedad", "Sociedad B"]) == "Sociedad B"
+
+
+def test_shin_shrinks_longshot_versus_proportional():
+    from footyvalue.odds import fair_probabilities
+    odds = {"home": 1.22, "draw": 7.0, "away": 17.0}
+    prop, shin = fair_probabilities(odds), fair_probabilities(odds, method="shin")
+    assert shin["away"] < prop["away"] and shin["home"] > prop["home"]
+    assert sum(shin.values()) == pytest.approx(1.0)
+
+
+def test_over_tradeout_zero_ev_without_edge_and_mirrors_under():
+    from footyvalue.trading import goals_tradeout
+    r = goals_tradeout((1.3, 1.0), 2.0, 2.5, side="over", market_fair_prob=0.5, exit_minute=15,
+                       commission=0.0, exit_spread=0.0)
+    assert abs(r.ev_if_market_right) < 1e-4
+    assert r.green_return < 0 < r.one_goal_return      # Over loses if 0-0, wins on a goal
+
+
+def test_goals_model_weight_shrinks_toward_market():
+    from footyvalue.trading import goals_tradeout
+    full = goals_tradeout((0.9, 0.7), 2.0, 2.5, market_fair_prob=0.5, model_weight=1.0)
+    half = goals_tradeout((0.9, 0.7), 2.0, 2.5, market_fair_prob=0.5, model_weight=0.5)
+    assert full.ev_model > half.ev_model > half.ev_if_market_right
+    assert full.market_total_xg > half.used_total_xg > 1.6
+
+
+def _event(books):
+    from footyvalue.data.odds_api import EventBooks
+    return EventBooks("x", "demo_league", "Lions", "Eagles", "2026-01-10T15:00:00Z", books)
+
+
+def _lm():
+    demo = League("demo_league", "Demo", "X", "DEMO")
+    ratings = fit_dixon_coles(load_matches_csv(os.path.join(EX, "sample_history.csv")))
+    return LeagueModel(demo, ratings, {t: 99 for t in ratings.teams}, 0)
+
+
+def test_totals_entry_prefers_matchbook_over_bookmakers():
+    from footyvalue.research import analyse_fixture
+    books = {"williamhill": {"over_under_2.5": {"over": 1.5, "under": 3.6}},
+             "matchbook": {"over_under_2.5": {"over": 1.45, "under": 3.4}},
+             "pinnacle": {"over_under_2.5": {"over": 1.40, "under": 3.05}}}
+    rep = analyse_fixture(_event(books), _lm(), ResearchConfig(min_tradeout_ev=-1.0))
+    srcs = {(t["side"], t["price_source"], t["entry_odds"]) for t in rep.tradeouts if t["line"] == 2.5}
+    assert ("under", "matchbook", 3.4) in srcs and ("over", "matchbook", 1.45) in srcs
+    books["betfair_ex_uk"] = {"over_under_2.5": {"over": 1.46, "under": 3.45}}
+    rep = analyse_fixture(_event(books), _lm(), ResearchConfig(min_tradeout_ev=-1.0))
+    assert {t["price_source"] for t in rep.tradeouts if t["line"] == 2.5} == {"betfair_ex_uk"}
+
+
+def test_value_filters_drop_longshots():
+    from footyvalue.research import analyse_fixture
+    books = {"betfair_ex_uk": {"match_odds": {"home": 1.3, "draw": 6.0, "away": 30.0},
+                               "match_odds__lay": {"home": 1.31, "draw": 6.2, "away": 32.0}},
+             "pinnacle": {"match_odds": {"home": 1.28, "draw": 5.8, "away": 13.0}}}
+    rep = analyse_fixture(_event(books), _lm(), ResearchConfig(min_value_ev=0.0, min_price_gap=0.0))
+    assert all(v["odds"] <= 8.0 for v in rep.value)
+    assert all(p["entry_odds"] <= 8.0 for p in rep.price_trades)
+
+
+def test_shortlist_one_goals_position_per_fixture_and_value_budget():
+    cfg = ResearchConfig(bankroll=4000, commission=0.02)
+    res = _demo_run(cfg)
+    goals = [(i["fixture"]) for i in res.shortlist if i["detail"].get("market", "").startswith("over_under")]
+    assert len(goals) == len(set(goals))
+    value = sum(i["stake"] for i in res.shortlist if i["budget"] == "value")
+    assert value <= cfg.bankroll * cfg.max_daily_pct * cfg.max_value_share + 1e-6

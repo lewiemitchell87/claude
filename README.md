@@ -245,8 +245,8 @@ window it fits ratings from football-data.co.uk, pulls **Betfair Exchange back
 and lay** prices plus Pinnacle/bookmaker prices from The Odds API, and writes a
 capped, staked shortlist of three idea types:
 
-- **Under trade-out at KO** — back Under 1.5/2.5/3.5 at kick-off, lay off at
-  10–15' if 0-0. Outcome probabilities come from the model; exit prices from the
+- **Goals trade-out at KO** — back Under (or Over) 1.5/2.5/3.5 at kick-off, lay
+  off at 10–15'. Entry prices: Betfair, then Matchbook, then bookmakers. Outcome probabilities come from the model; exit prices from the
   market's own goal expectation, so with no edge the trade is ~0 EV minus
   commission. Shows break-even entry price, green/one-goal returns, and
   hold-to-FT EV for comparison.
@@ -259,7 +259,14 @@ python -m footyvalue.cli research --hours-from 14 --hours-to 38 --bankroll 1000 
 python -m footyvalue.cli research --demo          # offline, SYNTHETIC prices
 ```
 
-Writes `reports/<date>/shortlist.json` and `trade_sheet.md`. Odds API cost is
+Writes `reports/<date>/shortlist.json` and `trade_sheet.md`.
+
+**Calibration check.** `python -m footyvalue.cli calibrate` fits ratings before
+a cut-off date and measures, out of sample, whether blending the model into
+Pinnacle's prices improves Brier scores (1X2 and Under 2.5). On November 2026
+data (391 matches, six countries) the best weight was **0**: the results-only
+model adds nothing to the market. The research run therefore defaults to 10%
+model weight and relies on exchange-vs-sharp price gaps and team-news research. Odds API cost is
 ~3 credits per league with fixtures (markets `h2h,h2h_lay,totals`, ≤10 named
 bookmakers); covering ~25 leagues daily needs a paid tier.
 
@@ -321,6 +328,7 @@ footyvalue/
   research.py     Daily research pipeline (quant desk) + trade sheet output
   leagues.py      League registry (Odds API key <-> football-data code)
   teams.py        Team-name resolution between feeds
+  calibration.py  Out-of-sample model-vs-market Brier test (`calibrate`)
   engine.py       Orchestration (ratings + odds -> ranked value bets)
   odds.py         Odds<->prob, overround (vig) removal
   cli.py          Command-line interface (fit/scan/inplay/backtest/watch/demo)
@@ -336,7 +344,7 @@ examples/
   sample_backtest.csv          Bundled results+odds for backtesting
   sample_international.csv      Sample international results (for tests)
   ratings_international.json    Pre-built international ratings (live-ready)
-tests/                         117 tests covering the maths and pipeline
+tests/                         133 tests covering the maths and pipeline
 ```
 
 ## Modelling notes & limitations

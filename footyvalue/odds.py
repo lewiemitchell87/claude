@@ -46,41 +46,43 @@ def remove_overround_proportional(odds: List[float]) -> List[float]:
 def remove_overround_shin(odds: List[float], max_iter: int = 100, tol: float = 1e-12) -> List[float]:
     """Fair probabilities via Shin's (1992) model.
 
-    Shin's method attributes the margin to a proportion ``z`` of insider trading
-    and tends to be more accurate than proportional scaling for longshots. Falls
-    back to proportional normalisation if it fails to converge.
+    Shin attributes the margin to a share ``z`` of insider money, which loads
+    more of the margin onto longshots than proportional scaling does (so a
+    17.0 outsider's fair chance comes out *lower*). We solve for the ``z`` at
+    which the Shin probabilities sum to 1::
+
+        p_i(z) = (sqrt(z^2 + 4 (1 - z) pi_i^2 / B) - z) / (2 (1 - z))
+
+    with ``pi_i = 1/O_i`` and ``B = sum(pi_i)``. Falls back to proportional
+    normalisation for a book with no margin (or a negative one).
     """
     raw = [1.0 / o for o in odds]
     booksum = sum(raw)
-    n = len(raw)
     if booksum <= 0:
         raise ValueError("Invalid odds")
-
-    z = 0.0
-    for _ in range(max_iter):
-        denom = 0.0
-        probs = []
-        for pi in raw:
-            val = ((z * z + 4.0 * (1.0 - z) * pi * pi / booksum) ** 0.5 - z) / (2.0 * (1.0 - z))
-            probs.append(val)
-            denom += val
-        # Update z from the implied probabilities.
-        new_z = (sum((p * p) for p in probs) * booksum - 1.0) / (n - 1.0) if n > 1 else 0.0
-        new_z = min(max(new_z, 0.0), 0.5)
-        if abs(new_z - z) < tol:
-            z = new_z
-            break
-        z = new_z
-
-    denom = 0.0
-    probs = []
-    for pi in raw:
-        val = ((z * z + 4.0 * (1.0 - z) * pi * pi / booksum) ** 0.5 - z) / (2.0 * (1.0 - z))
-        probs.append(val)
-        denom += val
-    if denom <= 0:
+    if booksum <= 1.0 + 1e-12 or len(raw) < 2:
         return remove_overround_proportional(odds)
-    return [p / denom for p in probs]
+
+    def probs(z):
+        return [((z * z + 4.0 * (1.0 - z) * pi * pi / booksum) ** 0.5 - z) / (2.0 * (1.0 - z)) for pi in raw]
+
+    def excess(z):
+        return sum(probs(z)) - 1.0
+
+    lo, hi = 0.0, 0.5
+    if excess(lo) * excess(hi) > 0:
+        return remove_overround_proportional(odds)
+    for _ in range(max_iter):          # bisection: monotone, robust
+        mid = 0.5 * (lo + hi)
+        if excess(lo) * excess(mid) <= 0:
+            hi = mid
+        else:
+            lo = mid
+        if hi - lo < tol:
+            break
+    p = probs(0.5 * (lo + hi))
+    t = sum(p)
+    return [x / t for x in p]
 
 
 def fair_probabilities(odds: Dict[str, float], method: str = "proportional") -> Dict[str, float]:

@@ -28,8 +28,8 @@ from .data.odds_api import EventBooks, events_to_books
 from .leagues import League, LEAGUES_BY_KEY, history_urls, select_leagues
 from .ratings import Match, TeamRatings, fit_dixon_coles
 from .teams import resolve
-from .trading import (EXCHANGE_BOOKS, blend, exchange_mid_fair, prematch_price_trades,
-                      sharp_fair, under_tradeout, value_positions)
+from .trading import (EXCHANGE_BOOKS, blend, exchange_mid_fair, goals_tradeout, prematch_price_trades,
+                      sharp_fair, value_positions)
 
 
 @dataclass
@@ -43,7 +43,14 @@ class ResearchConfig:
     exit_spread: float = 0.02
     exit_minutes: Tuple[float, ...] = (10.0, 15.0)
     under_lines: Tuple[float, ...] = (1.5, 2.5, 3.5)
-    model_weight: float = 0.4                 # blend weight on the model vs sharp fair
+    # Evidence-based (see `footyvalue calibrate`): on Nov 2026 data the best
+    # out-of-sample blend gave the model ~0 weight for both 1X2 and Under 2.5.
+    model_weight: float = 0.1                 # blend weight on the model vs sharp fair (match odds)
+    goals_model_weight: float = 0.1           # shrink model total goals toward the market's
+    max_value_odds: float = 8.0               # no value/price-trade ideas on longer prices
+    max_model_sharp_gap: float = 0.10         # skip value where model and sharp disagree by more
+    max_value_share: float = 0.5              # value + price trades may use at most this share of the day cap
+    totals_price_order: Tuple[str, ...] = ("betfair_ex_uk", "betfair_ex_eu", "matchbook", "smarkets")
     min_tradeout_ev: float = 0.005            # per unit stake, model view
     min_value_ev: float = 0.03
     min_price_gap: float = 0.03
@@ -138,6 +145,7 @@ class FixtureReport:
     value: List[dict] = field(default_factory=list)
     flags: List[str] = field(default_factory=list)
     skipped: str = ""
+    market_total_xg: Optional[float] = None    # market-implied total goals (2.5 line), for bias checks
 
 
 def _exchange(books, suffix=""):
@@ -146,6 +154,15 @@ def _exchange(books, suffix=""):
             return {k[: len(k) - len(suffix)] if suffix else k: v
                     for k, v in books[b].items() if (k.endswith(suffix) if suffix else "__lay" not in k)}
     return {}
+
+
+def _priced(books, market, sel, order):
+    """First available back price in ``order`` (exchanges first), else best of the rest."""
+    for b in order:
+        p = books.get(b, {}).get(market, {}).get(sel)
+        if p and p > 1.0:
+            return p, b
+    return _best_book_price(books, market, sel)
 
 
 def _best_book_price(books, market, sel):
@@ -184,34 +201,43 @@ def analyse_fixture(ev: EventBooks, lm: LeagueModel, cfg: ResearchConfig) -> Fix
         s, src = sharp_fair(ev.books, m)
         if not s and m in back and m in lay:
             s, src = exchange_mid_fair(back[m], lay[m]), "betfair_mid"
+        mb = ev.books.get("matchbook", {})
+        if not s and m in mb and (m + "__lay") in mb:
+            s, src = exchange_mid_fair(mb[m], mb[m + "__lay"]), "matchbook_mid"
         if s:
             rep.sharp[m] = {**s, "_source": src}
 
-    # 1. Under trade-outs
+    sh25 = rep.sharp.get("over_under_2.5")
+    if sh25 and "under" in sh25:
+        from .trading import implied_total_lambda
+        rep.market_total_xg = implied_total_lambda(sh25["under"], 2.5, home_share=lh / (lh + la),
+                                                   rho=lm.ratings.rho)
+
+    # 1. Goals trade-outs at KO (Under: green if 0-0; Over: green on an early goal).
+    # Entry prices: Betfair, then Matchbook (closest exchange to Betfair), then others.
     for ln in cfg.under_lines:
         m = f"over_under_{ln}"
-        entry = back.get(m, {}).get("under")
-        src = "betfair_ex"
-        if not entry:
-            entry, src = _best_book_price(ev.books, m, "under")
-        if not entry or entry < 1.15:
-            continue
         sh = rep.sharp.get(m)
-        fair_u = sh["under"] if sh else None
-        best = None
-        for t in cfg.exit_minutes:
-            r = under_tradeout((lh, la), entry, ln, market_fair_under=fair_u, exit_minute=t,
-                               rho=lm.ratings.rho, commission=cfg.commission, exit_spread=cfg.exit_spread)
-            if best is None or r.ev_model > best.ev_model:
-                best = r
-        if best and best.ev_model >= cfg.min_tradeout_ev:
-            d = best.as_dict()
-            d["price_source"] = src
-            if src != "betfair_ex":
-                d["notes"].append(f"entry price from {src}; confirm Betfair Under price/liquidity")
-            if not fair_u:
-                d["notes"].append("no sharp reference price; market view = entry price")
-            rep.tradeouts.append(d)
+        for side in ("under", "over"):
+            entry, src = _priced(ev.books, m, side, cfg.totals_price_order)
+            if not entry or entry < 1.15:
+                continue
+            fair_p = sh[side] if sh and side in sh else None
+            best = None
+            for t in cfg.exit_minutes:
+                r = goals_tradeout((lh, la), entry, ln, side=side, market_fair_prob=fair_p, exit_minute=t,
+                                   rho=lm.ratings.rho, commission=cfg.commission, exit_spread=cfg.exit_spread,
+                                   model_weight=cfg.goals_model_weight)
+                if best is None or r.ev_model > best.ev_model:
+                    best = r
+            if best and best.ev_model >= cfg.min_tradeout_ev:
+                d = best.as_dict()
+                d["price_source"] = src
+                if not src.startswith("betfair"):
+                    d["notes"].append(f"entry price from {src}; confirm Betfair {side.capitalize()} price/liquidity")
+                if not fair_p:
+                    d["notes"].append("no sharp reference price; market view = entry price")
+                rep.tradeouts.append(d)
 
     # 2. Pre-match price trades & 3. value positions
     for m in markets:
@@ -223,13 +249,23 @@ def analyse_fixture(ev: EventBooks, lm: LeagueModel, cfg: ResearchConfig) -> Fix
         if sh["_source"] != "betfair_mid":
             for pt in prematch_price_trades(m, back.get(m, {}), lay.get(m, {}), sharp_p, sh["_source"], mp,
                                             min_gap=cfg.min_price_gap, commission=cfg.commission):
+                if pt.entry_odds > cfg.max_value_odds:
+                    continue          # longshot gaps are mostly de-vig artefacts / thin quotes
                 rep.price_trades.append(pt.as_dict())
         bl = blend(mp, sharp_p, cfg.model_weight)
         for o in value_positions(m, bl, back.get(m, {}), lay.get(m, {}), commission=cfg.commission,
                                  min_ev=cfg.min_value_ev, kelly_cap=cfg.value_kelly_cap, bankroll=cfg.bankroll):
+            gap = abs(mp.get(o.selection, 0.0) - sharp_p.get(o.selection, 0.0))
+            # Longshots, and big model-vs-sharp disagreements, are where a
+            # results-only model is blind (line-ups, managers, motivation).
+            if o.odds > cfg.max_value_odds or (o.side == "lay" and o.odds < 1.0 + 1.0 / (cfg.max_value_odds - 1.0)):
+                continue
+            if gap > cfg.max_model_sharp_gap:
+                continue
             d = o.as_dict()
             d["raw_model_prob"] = mp.get(o.selection)
             d["sharp_prob"] = sharp_p.get(o.selection)
+            d["model_sharp_gap"] = gap
             rep.value.append(d)
     return rep
 
@@ -238,6 +274,16 @@ def analyse_fixture(ev: EventBooks, lm: LeagueModel, cfg: ResearchConfig) -> Fix
 # Risk manager: turn ideas into a staked, capped shortlist
 # --------------------------------------------------------------------------- #
 def build_shortlist(reports: List[FixtureReport], cfg: ResearchConfig) -> List[dict]:
+    """Risk manager: rank, de-duplicate and stake ideas within the caps.
+
+    * one position per (fixture, market) - e.g. never an Under trade-out and a
+      value Over on the same line; the best-scoring idea wins and the others are
+      listed as ``also_supported_by`` (same direction) or ``conflicts`` (opposite);
+    * value + price trades may use at most ``max_value_share`` of the day cap so
+      they cannot crowd out the trade-outs;
+    * value ideas are scored by EV x confidence, where confidence falls as the
+      model disagrees more with the sharp price.
+    """
     ideas = []
     for r in reports:
         if r.skipped:
@@ -245,47 +291,74 @@ def build_shortlist(reports: List[FixtureReport], cfg: ResearchConfig) -> List[d
         fx = f"{r.home} v {r.away}"
         base = {"fixture": fx, "league": r.league, "kickoff": r.kickoff, "flags": r.flags}
         for t in r.tradeouts:
-            ideas.append({**base, "type": "UNDER TRADE-OUT", "score": t["ev_model"],
-                          "summary": (f"Back Under {t['line']} @ {t['entry_odds']:.2f} at KO, lay off at "
-                                      f"{t['exit_minute']:.0f}' if 0-0 (target lay ~{t['green_odds']:.2f})"),
-                          "stake": cfg.bankroll * cfg.tradeout_stake_pct, "detail": t})
+            side = t.get("side", "under")
+            if side == "under":
+                summary = (f"Back Under {t['line']} @ {t['entry_odds']:.2f} ({t['price_source']}) at KO, lay off at "
+                           f"{t['exit_minute']:.0f}' if 0-0 (target lay ~{t['green_odds']:.2f})")
+            else:
+                summary = (f"Back Over {t['line']} @ {t['entry_odds']:.2f} ({t['price_source']}) at KO, lay off at "
+                           f"{t['exit_minute']:.0f}' (green if a goal; ~{t['green_odds']:.2f} if 0-0)")
+            ideas.append({**base, "type": f"{side.upper()} TRADE-OUT", "score": t["ev_model"], "sel": side,
+                          "summary": summary, "stake": cfg.bankroll * cfg.tradeout_stake_pct, "detail": t,
+                          "budget": "trade"})
         for p in r.price_trades:
             ideas.append({**base, "type": "PRICE TRADE", "score": p["gap"] * (1.0 if p["model_agrees"] else 0.5),
+                          "sel": p["selection"] + ("" if p["action"].startswith("BACK") else ":lay"),
                           "summary": (f"{p['action']}: {p['market']} {p['selection']} @ {p['entry_odds']:.2f}, "
                                       f"target {p['target_odds']:.2f} ({p['sharp_source']} fair)"),
-                          "stake": cfg.bankroll * cfg.tradeout_stake_pct, "detail": p})
+                          "stake": cfg.bankroll * cfg.tradeout_stake_pct, "detail": p, "budget": "value"})
         for v in r.value:
-            ideas.append({**base, "type": "VALUE " + v["side"].upper(), "score": v["ev"],
+            conf = max(0.0, 1.0 - v.get("model_sharp_gap", 0.0) / cfg.max_model_sharp_gap)
+            ideas.append({**base, "type": "VALUE " + v["side"].upper(), "score": v["ev"] * (0.5 + 0.5 * conf),
+                          "sel": v["selection"] + ("" if v["side"] == "back" else ":lay"),
                           "summary": (f"{v['side'].upper()} {v['market']} {v['selection']} @ {v['odds']:.2f} "
                                       f"(blended {v['model_prob']:.1%}, EV {v['ev']:+.1%})"),
-                          "stake": v["stake"], "detail": v})
+                          "stake": v["stake"], "detail": v, "budget": "value"})
     ideas.sort(key=lambda i: i["score"], reverse=True)
 
-    # One position per (fixture, market, selection): keep the best-scoring idea
-    # and record which other idea types agree (they are the same exposure).
     merged: Dict[tuple, dict] = {}
     for i in ideas:
-        d = i["detail"]
-        sel = "under" if i["type"] == "UNDER TRADE-OUT" else d.get("selection")
-        key = (i["fixture"], d.get("market"), sel)
-        if key in merged:
-            merged[key].setdefault("also_supported_by", []).append(i["type"])
-        else:
+        mkt = i["detail"].get("market", "")
+        # All Over/Under lines in a fixture are one goals view: one position only.
+        key = (i["fixture"], "goals" if mkt.startswith("over_under") else mkt)
+        if key not in merged:
             merged[key] = i
+            continue
+        keep = merged[key]
+        same = _same_direction(keep["sel"], i["sel"], "over_under" if key[1] == "goals" else key[1])
+        label = f"{i['type']} {mkt.replace('over_under_', 'O/U ')} {i['sel']}"
+        keep.setdefault("also_supported_by" if same else "conflicts", []).append(label)
     ideas = list(merged.values())
 
-    out, per_fixture, day = [], {}, 0.0
+    out, per_fixture, day, value_used = [], {}, 0.0, 0.0
     cap1, capf, capd = (cfg.bankroll * x for x in (cfg.max_stake_pct, cfg.max_fixture_pct, cfg.max_daily_pct))
+    capv = capd * cfg.max_value_share
     for i in ideas:
-        stake = min(i["stake"], cap1)
-        stake = min(stake, capf - per_fixture.get(i["fixture"], 0.0), capd - day)
+        stake = min(i["stake"], cap1, capf - per_fixture.get(i["fixture"], 0.0), capd - day)
+        if i["budget"] == "value":
+            stake = min(stake, capv - value_used)
         if stake < cfg.bankroll * 0.002:
             continue
         i["stake"] = round(stake, 2)
         per_fixture[i["fixture"]] = per_fixture.get(i["fixture"], 0.0) + stake
         day += stake
+        if i["budget"] == "value":
+            value_used += stake
         out.append(i)
     return out
+
+
+def _same_direction(a: str, b: str, market: str) -> bool:
+    """Do two selections in the same market express the same view?"""
+    if a == b:
+        return True
+    if market.startswith("over_under"):
+        norm = {"under": "under", "over:lay": "under", "over": "over", "under:lay": "over"}
+        return norm.get(a) == norm.get(b) is not None
+    # Match odds: backing X agrees with laying any other outcome.
+    ba, la_ = a.endswith(":lay"), b.endswith(":lay")
+    xa, xb = a.split(":")[0], b.split(":")[0]
+    return (not ba and la_ and xa != xb) or (ba and not la_ and xa != xb)
 
 
 # --------------------------------------------------------------------------- #
@@ -343,6 +416,13 @@ def run_research(
         for ev in events:
             reports.append(analyse_fixture(ev, lm, cfg))
     shortlist = build_shortlist(reports, cfg)
+    diffs = [r.xg_home + r.xg_away - r.market_total_xg for r in reports
+             if not r.skipped and r.market_total_xg is not None]
+    if len(diffs) >= 10:
+        bias = sum(diffs) / len(diffs)
+        msg = (f"model calibration: raw model total goals average {bias:+.2f} vs the market "
+               f"across {len(diffs)} fixtures")
+        warnings.append(msg + (" - SYSTEMATIC BIAS, treat goals ideas with suspicion" if abs(bias) > 0.15 else " (ok)"))
     return ResearchResult(now.isoformat(), (t0, t1), asdict(cfg), reports, shortlist, warnings,
                           getattr(odds_source, "remaining", None))
 
@@ -382,14 +462,17 @@ def render_markdown(res: ResearchResult) -> str:
         L.append("|---|---|---|---|---|---|---|---|")
         for n, i in enumerate(res.shortlist, 1):
             also = f" _(+{', '.join(i['also_supported_by'])})_" if i.get("also_supported_by") else ""
+            if i.get("conflicts"):
+                also += f" _(beat: {', '.join(i['conflicts'])})_"
             L.append(f"| {n} | {i['kickoff'][5:16].replace('T', ' ')} | {i['fixture']} | {i['league']} | "
                      f"{i['type']} | {i['summary']}{also} | {i['stake']:.2f} | {i['score']:+.3f} |")
-    L += ["", "## Under trade-out detail", ""]
+    L += ["", "## Goals trade-out detail", ""]
     for r in res.reports:
         for t in r.tradeouts:
-            L.append(f"- **{r.home} v {r.away}** U{t['line']} @ {t['entry_odds']:.2f} ({t['price_source']}): "
+            sd = "U" if t.get("side", "under") == "under" else "O"
+            L.append(f"- **{r.home} v {r.away}** {sd}{t['line']} @ {t['entry_odds']:.2f} ({t['price_source']}): "
                      f"P(0-0 at {t['exit_minute']:.0f}') model {t['p_no_goal_model']:.0%} / mkt "
-                     f"{t['p_no_goal_market']:.0%}; green {t['green_return']:+.1%}, one goal "
+                     f"{t['p_no_goal_market']:.0%}; if 0-0 {t['green_return']:+.1%}, one goal "
                      f"{t['one_goal_return']:+.1%}; trade EV {t['ev_model']:+.2%} (if market right "
                      f"{t['ev_if_market_right']:+.2%}); hold-to-FT EV {t['hold_ev_model']:+.1%}; "
                      f"xG model {t['model_total_xg']:.2f} vs mkt {t['market_total_xg']:.2f}; "

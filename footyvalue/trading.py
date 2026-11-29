@@ -103,35 +103,43 @@ class UnderTradeOut:
     market_total_xg: float
     breakeven_entry: float        # min entry odds for ev_model >= 0
     notes: List[str] = field(default_factory=list)
+    side: str = "under"           # "under" or "over" (Over: green_* is the 0-0 *loss* case)
+    used_total_xg: float = 0.0    # model total after shrinkage toward the market
 
     def as_dict(self) -> dict:
         return asdict(self)
 
 
-def _under_prob(lam_h, lam_a, minute, hg, ag, line, rho, intensity) -> float:
+def _side_prob(lam_h, lam_a, minute, hg, ag, line, rho, intensity, side="under") -> float:
     mk = inplay_markets(lam_h, lam_a, minute, hg, ag, rho=rho, ou_lines=(line,), intensity=intensity)
-    return mk[f"over_under_{line}"]["under"]
+    return mk[f"over_under_{line}"][side]
 
 
 def _trade_ev(entry, line, minute, model_lams, market_lams, rho, commission, exit_spread, intensity,
-              max_window_goals=5):
-    """Return (ev_model, ev_market, green_odds, green_ret, one_goal_ret, p0_model, p0_market)."""
+              max_window_goals=5, side="under"):
+    """Return (ev_model, ev_market, exit_odds_00, ret_00, ret_one_goal, p0_model, p0_market).
+
+    ``side="under"``: back Under at KO, lay it back at ``minute`` (profits if 0-0).
+    ``side="over"``:  back Over at KO, lay it back at ``minute`` (profits on an early goal).
+    """
     frac = fraction_played(minute, intensity)
     mh, ma = market_lams
+    settled_win = (entry - 1.0) * (1.0 - commission)
     outcomes = {}  # (kh, ka) -> return per unit stake
     lays = {}
     for kh in range(max_window_goals + 1):
         for ka in range(max_window_goals + 1):
-            if kh + ka > line:
-                outcomes[(kh, ka)] = -1.0          # under already lost
+            if kh + ka > line:                       # line already beaten
+                outcomes[(kh, ka)] = -1.0 if side == "under" else settled_win
                 continue
-            p_u = _under_prob(mh, ma, minute, kh, ka, line, rho, intensity)
-            lay = max(1.01, (1.0 / max(p_u, 1e-9)) * (1.0 + exit_spread))
+            p_s = _side_prob(mh, ma, minute, kh, ka, line, rho, intensity, side)
+            lay = max(1.01, (1.0 / max(p_s, 1e-9)) * (1.0 + exit_spread))
             lays[(kh, ka)] = lay
             ret = entry / lay - 1.0
             if ret > 0:
                 ret *= (1.0 - commission)
             outcomes[(kh, ka)] = ret
+    tail = -1.0 if side == "under" else settled_win
 
     def ev(lams):
         lh, la = lams[0] * frac, lams[1] * frac
@@ -140,70 +148,85 @@ def _trade_ev(entry, line, minute, model_lams, market_lams, rho, commission, exi
             p = _poisson(kh, lh) * _poisson(ka, la)
             tot += p * r
             mass += p
-        return tot + (1.0 - mass) * -1.0     # tail: lots of goals -> lost
+        return tot + (1.0 - mass) * tail
 
     p0m = math.exp(-(model_lams[0] + model_lams[1]) * frac)
     p0k = math.exp(-(mh + ma) * frac)
-    green = outcomes[(0, 0)]
-    green_odds = lays[(0, 0)]
-    one = 0.5 * (outcomes.get((1, 0), -1.0) + outcomes.get((0, 1), -1.0))
-    return ev(model_lams), ev(market_lams), green_odds, green, one, p0m, p0k
+    one = 0.5 * (outcomes.get((1, 0), tail) + outcomes.get((0, 1), tail))
+    return ev(model_lams), ev(market_lams), lays[(0, 0)], outcomes[(0, 0)], one, p0m, p0k
 
 
-def under_tradeout(
+def goals_tradeout(
     model_lams: Tuple[float, float],
     entry_odds: float,
     line: float,
     *,
-    market_fair_under: Optional[float] = None,
+    side: str = "under",
+    market_fair_prob: Optional[float] = None,
     exit_minute: float = 12.0,
     rho: float = 0.0,
     commission: float = 0.05,
     exit_spread: float = 0.02,
+    model_weight: float = 1.0,
     intensity: Optional[Callable[[float], float]] = DEFAULT_INTENSITY,
-) -> UnderTradeOut:
-    """Analyse backing Under ``line`` at ``entry_odds`` and closing at ``exit_minute``.
+) -> "UnderTradeOut":
+    """Analyse backing ``side`` (Under/Over) ``line`` at kick-off and laying it
+    back at ``exit_minute``.
 
-    ``market_fair_under`` is the de-vigged market probability of the Under (from
-    the sharp book or the Betfair back/lay mid). If omitted, ``1/entry_odds`` is
-    used (i.e. the entry price is assumed fair).
-    ``exit_spread`` is how much worse than fair the lay-off is matched (0.02 = 2%
-    in price, roughly one or two ticks around evens) — a cost of trading.
+    ``market_fair_prob`` is the de-vigged market probability of ``side``. If
+    omitted, ``1/entry_odds`` is used (entry price assumed fair).
+    ``model_weight`` shrinks the model's total goal expectation toward the
+    market's (1.0 = pure model). Outcome probabilities use the shrunk total;
+    exit prices always use the market's own view.
+    ``exit_spread`` is how much worse than fair the lay-off is matched.
     """
+    if side not in ("under", "over"):
+        raise ValueError("side must be 'under' or 'over'")
     lam_h, lam_a = model_lams
     share = lam_h / (lam_h + lam_a)
-    p_mkt = market_fair_under if market_fair_under else 1.0 / entry_odds
-    mkt_total = implied_total_lambda(p_mkt, line, home_share=share, rho=rho)
+    p_mkt = market_fair_prob if market_fair_prob else 1.0 / entry_odds
+    p_mkt_under = p_mkt if side == "under" else 1.0 - p_mkt
+    mkt_total = implied_total_lambda(p_mkt_under, line, home_share=share, rho=rho)
     market_lams = (mkt_total * share, mkt_total * (1 - share))
+    raw_total = lam_h + lam_a
+    used_total = model_weight * raw_total + (1.0 - model_weight) * mkt_total
+    used_lams = (used_total * share, used_total * (1 - share))
 
-    ev_m, ev_k, green_odds, green, one, p0m, p0k = _trade_ev(
-        entry_odds, line, exit_minute, model_lams, market_lams, rho, commission, exit_spread, intensity)
+    ev_m, ev_k, exit_00, ret_00, one, p0m, p0k = _trade_ev(
+        entry_odds, line, exit_minute, used_lams, market_lams, rho, commission, exit_spread, intensity,
+        side=side)
 
-    # Hold-to-FT EV using the model.
-    p_under_model = over_under(score_matrix(lam_h, lam_a, max_goals=12, rho=rho), line)["under"]
-    hold = p_under_model * (entry_odds - 1) * (1 - commission) - (1 - p_under_model)
+    p_side_model = over_under(score_matrix(*used_lams, max_goals=12, rho=rho), line)[side]
+    hold = p_side_model * (entry_odds - 1) * (1 - commission) - (1 - p_side_model)
 
-    # Break-even entry: smallest entry price with ev_model >= 0.
     def f(o):
-        return _trade_ev(o, line, exit_minute, model_lams, market_lams, rho, commission,
-                         exit_spread, intensity)[0]
+        return _trade_ev(o, line, exit_minute, used_lams, market_lams, rho, commission,
+                         exit_spread, intensity, side=side)[0]
     try:
         lo, hi = 1.02, 20.0
         be = brentq(f, lo, hi, xtol=1e-3) if f(lo) < 0 < f(hi) else (lo if f(lo) >= 0 else float("inf"))
     except ValueError:
         be = float("inf")
 
+    label = side.capitalize()
     notes = []
-    if p_under_model > p_mkt + 0.03:
-        notes.append(f"model rates Under {p_under_model:.0%} vs market {p_mkt:.0%}")
-    if lam_h + lam_a < mkt_total - 0.15:
-        notes.append(f"model xG {lam_h + lam_a:.2f} below market-implied {mkt_total:.2f}")
+    if p_side_model > p_mkt + 0.03:
+        notes.append(f"model rates {label} {p_side_model:.0%} vs market {p_mkt:.0%}")
+    if abs(raw_total - mkt_total) > 0.15:
+        notes.append(f"raw model xG {raw_total:.2f} vs market-implied {mkt_total:.2f}"
+                     + (f" (used {used_total:.2f})" if model_weight < 1 else ""))
     return UnderTradeOut(
         market=f"over_under_{line}", line=line, entry_odds=entry_odds, exit_minute=exit_minute,
-        p_no_goal_model=p0m, p_no_goal_market=p0k, green_odds=green_odds, green_return=green,
+        p_no_goal_model=p0m, p_no_goal_market=p0k, green_odds=exit_00, green_return=ret_00,
         one_goal_return=one, ev_model=ev_m, ev_if_market_right=ev_k, hold_ev_model=hold,
-        model_total_xg=lam_h + lam_a, market_total_xg=mkt_total, breakeven_entry=be, notes=notes,
+        model_total_xg=raw_total, market_total_xg=mkt_total, breakeven_entry=be, notes=notes,
+        side=side, used_total_xg=used_total,
     )
+
+
+def under_tradeout(model_lams, entry_odds, line, *, market_fair_under=None, **kw) -> "UnderTradeOut":
+    """Back Under at KO, lay off at ``exit_minute`` (see :func:`goals_tradeout`)."""
+    return goals_tradeout(model_lams, entry_odds, line, side="under", market_fair_prob=market_fair_under, **kw)
 
 
 # --------------------------------------------------------------------------- #
@@ -222,14 +245,14 @@ def sharp_fair(books: Dict[str, Dict[str, Dict[str, float]]], market: str) -> Tu
     for b in SHARP_BOOKS:
         prices = books.get(b, {}).get(market)
         if prices and _complete(market, prices):
-            return fair_probabilities(_strip(prices)), b
+            return fair_probabilities(_strip(prices), method="shin"), b
     per_book = []
     for b, mk in books.items():
         if b in EXCHANGE_BOOKS:
             continue
         prices = mk.get(market)
         if prices and _complete(market, prices):
-            per_book.append(fair_probabilities(_strip(prices)))
+            per_book.append(fair_probabilities(_strip(prices), method="shin"))
     if len(per_book) >= 2:
         sels = per_book[0].keys()
         med = {s: statistics.median(p[s] for p in per_book if s in p) for s in sels}
@@ -253,7 +276,7 @@ def exchange_mid_fair(back: Dict[str, float], lay: Dict[str, float]) -> Optional
     if len(sels) < 2:
         return None
     mids = {s: 2.0 / (1.0 / back[s] + 1.0 / lay[s]) for s in sels}
-    return fair_probabilities(mids)
+    return fair_probabilities(mids, method="shin")
 
 
 # --------------------------------------------------------------------------- #

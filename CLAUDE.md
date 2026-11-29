@@ -10,4 +10,5 @@ This repo is `footyvalue`, a football value/trading engine used to produce a
   (missing `ODDS_API_KEY`, blocked hosts), report what is blocked and stop.
 - Nothing in this repo places bets; output is advisory for manual placement.
 - Tests: `python -m pytest -q`. Offline demo: `python -m footyvalue.cli research --demo`.
+- Model check: `python -m footyvalue.cli calibrate` (monthly). Install with `python -m pip`, not `pip`.
 - Network hosts needed: `api.the-odds-api.com` (odds), `www.football-data.co.uk` (results history).

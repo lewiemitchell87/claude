@@ -315,6 +315,7 @@ def cmd_research(args) -> int:
         groups=args.groups.split(",") if args.groups else None,
         league_keys=args.leagues.split(",") if args.leagues else None,
         bankroll=args.bankroll, commission=args.commission, model_weight=args.model_weight,
+        goals_model_weight=args.goals_model_weight,
         cache_dir=args.cache_dir,
     )
     if args.demo:
@@ -338,6 +339,25 @@ def cmd_research(args) -> int:
     jpath, mpath = write_outputs(res, out_dir)
     print(render_markdown(res))
     print(f"Wrote {jpath} and {mpath}")
+    return 0
+
+
+def cmd_calibrate(args) -> int:
+    """Does the model add anything to market prices? (out-of-sample Brier test)"""
+    from datetime import date, datetime
+    from .calibration import run_calibration
+    from .research import http_text_fetcher
+    cutoff = datetime.strptime(args.cutoff, "%Y-%m-%d").date() if args.cutoff else \
+        date.today().replace(day=1)
+    res = run_calibration(http_text_fetcher(os.path.join(args.cache_dir, "history")), cutoff, prices=args.prices)
+    print(f"Fit before {cutoff}, tested on later matches vs {args.prices} prices")
+    for name, n, table, best in (("Match odds", res.n_match_odds, res.match_odds_brier, res.best_match_odds_weight),
+                                 ("Under 2.5", res.n_totals, res.under25_brier, res.best_goals_weight)):
+        print(f"\n{name} (n={n}) - Brier by model weight (lower is better):")
+        for w, b in table.items():
+            print(f"  {w:.1f}  {b:.4f}{'  <- best' if w == best else ''}")
+    print(f"\nSuggested: --model-weight {res.best_match_odds_weight} --goals-model-weight {res.best_goals_weight}"
+          "  (0 = the model adds nothing beyond the market)")
     return 0
 
 
@@ -451,11 +471,20 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--hours-to", type=float, default=36.0)
     r.add_argument("--bankroll", type=float, default=1000.0)
     r.add_argument("--commission", type=float, default=0.05, help="Betfair commission rate")
-    r.add_argument("--model-weight", type=float, default=0.4,
-                   help="Weight on model vs sharp-market fair for value positions")
+    r.add_argument("--model-weight", type=float, default=0.1,
+                   help="Weight on model vs sharp-market fair for match-odds value (see `calibrate`)")
+    r.add_argument("--goals-model-weight", type=float, default=0.1,
+                   help="Shrink model total goals toward the market (see `calibrate`)")
     r.add_argument("--cache-dir", default="data_cache")
     r.add_argument("--out", help="Output dir (default reports/<date>)")
     r.set_defaults(func=cmd_research)
+
+    # calibrate
+    c = sub.add_parser("calibrate", help="Out-of-sample test: does the model beat market prices?")
+    c.add_argument("--cutoff", help="Fit before / test from this date (default: 1st of this month)")
+    c.add_argument("--prices", choices=["closing", "early"], default="closing")
+    c.add_argument("--cache-dir", default="data_cache")
+    c.set_defaults(func=cmd_calibrate)
 
     return p
 

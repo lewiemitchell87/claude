@@ -68,14 +68,37 @@ ALIASES: Dict[str, str] = {
     "celtic": "Celtic",
     "rangers": "Rangers",
     "heart of midlothian": "Hearts",
+    # Belgium / Turkey / Portugal / Poland / Spain B teams (seen in live runs)
+    "union saint gilloise": "St. Gilloise",
+    "union st gilloise": "St. Gilloise",
+    "royale union saint gilloise": "St. Gilloise",
+    "standard liege": "Standard",
+    "basaksehir": "Buyuksehyr",
+    "istanbul basaksehir": "Buyuksehyr",
+    "erzurum bb": "Erzurumspor",
+    "erzurumspor fk": "Erzurumspor",
+    "goztepe": "Goztep",
+    "vitoria sc": "Guimaraes",
+    "vitoria guimaraes": "Guimaraes",
+    "zaglebie lubin": "Zaglebie",
+    "celta fortuna": "Celta B",
+    "celta vigo b": "Celta B",
+    "real sociedad b": "Sociedad B",
+    "aek athens": "AEK",
 }
 
 _SUFFIXES = {"fc", "afc", "cf", "sc", "ac", "fk", "sk", "bk", "if", "cd", "ud", "sv", "club", "de", "the"}
 
 
+# Letters NFKD does not decompose into a base letter + accent.
+_SPECIAL = str.maketrans({"ł": "l", "Ł": "L", "ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE",
+                          "ß": "ss", "đ": "d", "Đ": "D", "ı": "i", "œ": "oe", "þ": "th", "ð": "d"})
+
+
 def normalise(name: str) -> str:
     """Lowercase, strip accents/punctuation, collapse whitespace."""
-    s = unicodedata.normalize("NFKD", name)
+    s = name.translate(_SPECIAL)
+    s = unicodedata.normalize("NFKD", s)
     s = "".join(c for c in s if not unicodedata.combining(c))
     s = s.lower().replace("&", " and ")
     s = re.sub(r"[^a-z0-9 ]+", " ", s)
@@ -100,6 +123,7 @@ def _score(a: str, b: str) -> float:
 def resolve(feed_name: str, known: Iterable[str], threshold: float = 0.72) -> Optional[str]:
     """Map a feed team name to one of ``known`` ratings names, or ``None``."""
     known = list(known)
+    feed_name = feed_name.strip()
     if feed_name in known:
         return feed_name
     by_norm = {normalise(k): k for k in known}
@@ -115,7 +139,26 @@ def resolve(feed_name: str, known: Iterable[str], threshold: float = 0.72) -> Op
         return by_core[core]
     best, best_score = None, 0.0
     for k in known:
+        if not _shares_token(feed_name, k) or _is_reserve(feed_name) != _is_reserve(k):
+            continue
         sc = _score(feed_name, k)
         if sc > best_score:
             best, best_score = k, sc
     return best if best_score >= threshold else None
+
+
+_RESERVE = {"b", "ii", "2", "u21", "u23", "reserves", "fortuna", "atletic", "castilla"}
+
+
+def _is_reserve(name: str) -> bool:
+    """Reserve/B sides must never be matched to the senior club (or vice versa)."""
+    return bool(set(normalise(name).split()) & _RESERVE)
+
+
+def _shares_token(a: str, b: str) -> bool:
+    """A fuzzy match needs at least one real word in common (or a word that is a
+    prefix of the other, e.g. 'Ein' / 'Eintracht'). Stops 'Celta Fortuna' ->
+    'La Coruna' style look-alike matches."""
+    ta = [t for t in _core(a).split() if len(t) >= 3]
+    tb = [t for t in _core(b).split() if len(t) >= 3]
+    return any(x == y or x.startswith(y) or y.startswith(x) for x in ta for y in tb)

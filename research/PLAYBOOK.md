@@ -14,29 +14,52 @@ Nothing is placed automatically.
 | **Risk manager** | lead session + `build_shortlist` caps | Exposure caps, correlation, final stakes |
 | **Editor** | lead session | Publish the trade sheet page and send a push notification |
 
+## Where the edge has to come from (read this first)
+
+`python -m footyvalue.cli calibrate` (Nov 2026, 391 matches, 6 countries) found
+the results-only model adds **nothing** to Pinnacle's prices out of sample, for
+1X2 and Under 2.5, at both early and closing prices: the best blend gave the
+model 0 weight. The pipeline therefore gives the model only 10% weight. Ideas
+now come mainly from:
+
+1. **Exchange vs sharp price gaps:** Betfair (or Matchbook) offering a price
+   outside Pinnacle's de-vigged fair price.
+2. **The scouts:** team news the market may not have fully priced
+   (late absences, rotation after Europe, manager changes, weather).
+
+Re-run `calibrate` on the 1st of each month. Only raise
+`--model-weight` / `--goals-model-weight` if the best weight moves above 0.
+
 ## Strategies the desk looks for
 
-1. **Under trade-out at kick-off (primary).** Back Under 1.5 / 2.5 / 3.5 at the
-   kick-off price; if 0-0 at 10–15', lay back to green up; if a goal goes in,
-   close for the stated loss (don't hope). Only proposed when the model
-   expects fewer goals than the market (trade EV > 0 using *market* exit
-   prices). Note: trading out at 10–15' keeps only a slice of the edge versus
-   holding — the sheet shows both `trade EV` and `hold-to-FT EV`.
-2. **Pre-match price trade.** Betfair price sits ≥3% outside the Pinnacle
-   (sharp) fair price — back-to-lay or lay-to-back expecting convergence before
-   kick-off. Stronger when the model agrees.
-3. **Value position.** Model blended with sharp fair (default 40% model)
-   beats the Betfair back or lay price after commission by ≥3% EV.
+1. **Goals trade-out at kick-off.** *Under:* back Under 1.5/2.5/3.5 at KO; if
+   0-0 at 10–15', lay back to green up; if a goal goes in, close for the
+   stated loss. *Over (mirror):* back Over at KO; a goal before the exit is
+   the green, 0-0 is the loss. Only one goals position per fixture.
+   **Entry prices: Betfair first, then Matchbook** (the exchange closest to
+   Betfair), then bookmakers only as a last resort (flagged).
+   Trading out keeps only a slice of the edge; the sheet shows `trade EV` and
+   `hold-to-FT EV`.
+2. **Pre-match price trade.** Betfair price ≥3% outside Pinnacle fair (Shin
+   de-vig), on prices up to 8.0. Back-to-lay or lay-to-back expecting
+   convergence before kick-off.
+3. **Value position.** Model (10%) blended with sharp fair beats the Betfair
+   back/lay price after commission by ≥3% EV. Prices above 8.0, and ideas
+   where the model and Pinnacle differ by more than 10 points, are dropped:
+   those are the model's blind spots, not edges. Value + price trades may use
+   at most half of the daily cap.
 
 ## Daily procedure (lead session)
 
 1. **Quant run**
    ```bash
-   pip install -q -r requirements.txt
+   python -m pip install -q -r requirements.txt   # not bare `pip`: it can target another Python
    python -m footyvalue.cli research --hours-from 14 --hours-to 38 --bankroll <BANKROLL> --commission <RATE>
    ```
    (Run at ~10:00 UK → covers kick-offs from midnight to midnight tomorrow.)
    Output: `reports/<date>/shortlist.json` and `trade_sheet.md`.
+   Read the **Warnings** section first: a "model calibration ... SYSTEMATIC
+   BIAS" line means treat every goals idea with suspicion that day.
    If `ODDS_API_KEY` is missing or hosts are blocked, **stop and report exactly
    what is blocked** — never substitute made-up prices.
 
@@ -61,12 +84,12 @@ Nothing is placed automatically.
      price to accept at kick-off**. If Betfair is below it at KO, don't enter.
    - Flag low-liquidity leagues (`liquidity: low` in `footyvalue/leagues.py`):
      stakes must fit the matched volume visible on Betfair; spreads widen.
-   - Prices marked as from another book (not `betfair_ex`) must be confirmed on
-     Betfair.
+   - Prices marked as from Matchbook or another book (not `betfair_ex`) must be
+     confirmed on Betfair; Matchbook prices are usually within a tick.
 
 4. **Risk manager** — defaults (from `ResearchConfig`): ≤2% bankroll per
    position, ≤3% per fixture, ≤10% total per day; one position per
-   fixture/market/selection; Under trade-out risk is quoted as the stake (a
+   fixture per market (all goals lines count as one market); Under trade-out risk is quoted as the stake (a
    two-goal burst before exit loses it all). After scout verdicts, re-check
    caps and drop correlated positions (e.g. Under trade + lay Over in the same
    match = one bet).
@@ -91,8 +114,8 @@ strategy that doesn't beat the close over 100+ trades has no edge; cut it.
 ## Honest limits
 
 - The goals model knows results only — not line-ups, injuries, xG, or
-  referees. That's why the scouts exist and why value positions are blended
-  heavily toward the sharp market.
+  referees — and out of sample it does not beat Pinnacle. That's why the
+  scouts exist and why the model gets only 10% weight.
 - The Odds API gives Betfair prices with no matched-volume data, and Betfair
   totals may be missing for some leagues (then a bookmaker price is used as a
   proxy and flagged).
