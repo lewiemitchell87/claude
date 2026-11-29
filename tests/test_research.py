@@ -285,3 +285,34 @@ def test_parse_feed_flags_team_news():
     hs = parse_feed(xml, "Exeter")
     assert [h.relevant for h in hs] == [True, False]
     assert hs[0].published.startswith("2026-11-29T10:00")
+
+
+def test_news_watch_groups_new_headlines_by_fixture(monkeypatch, capsys, tmp_path):
+    import requests
+    from footyvalue import cli
+    from footyvalue.data import odds_api
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
+    rss = (f"<rss><channel><item><title>Striker ruled out of Exeter clash</title><description>d</description>"
+           f"<link>https://www.bbc.co.uk/sport/football/x</link><pubDate>{now}</pubDate></item>"
+           f"<item><title>New kit launched</title><description>k</description><link>l</link>"
+           f"<pubDate>{now}</pubDate></item></channel></rss>")
+
+    class Resp:
+        text = rss
+        def raise_for_status(self): pass
+
+    monkeypatch.setenv("ODDS_API_KEY", "dummy")
+    monkeypatch.setattr(requests, "get", lambda url, **kw: Resp())
+    monkeypatch.setattr(odds_api.OddsApiResearchClient, "list_events",
+                        lambda self, sport, a, b: [{"home_team": "Exeter City", "away_team": "Crawley Town",
+                                                    "commence_time": "2026-12-01T19:45:00Z"}]
+                        if sport == "soccer_england_league2" else [])
+    out = tmp_path / "nw.json"
+    assert cli.main(["news-watch", "--json", str(out)]) == 0
+    data = json.load(open(out))
+    assert len(data["fixtures"]) == 1
+    fx = data["fixtures"][0]
+    assert fx["fixture"] == "Exeter City v Crawley Town"
+    assert {h["team"] for h in fx["headlines"]} == {"Exeter", "Crawley Town"}
+    assert all("ruled out" in h["title"] for h in fx["headlines"])     # kit story filtered out

@@ -141,3 +141,27 @@ strategy that doesn't beat the close over 100+ trades has no edge; cut it.
   proxy and flagged).
 - Expect most days to produce few or zero high-quality ideas. A thin sheet is
   a feature, not a bug.
+
+## News watch (several times a day)
+
+A lighter check between daily sheets, looking for team news the market may
+not have priced yet (press conferences, injuries, rotation, manager changes).
+
+1. `python -m footyvalue.cli news-watch --hours-ahead 36 --since-hours <N> --json news.json`
+   (N = hours since the previous watch; the first watch of the day uses 15).
+   It lists English/Scottish fixtures in the next 36h (free Odds API call, no
+   credits) and new team-news headlines from the BBC club feeds.
+2. Open only the material headlines (key player out/back, suspension, manager
+   change, heavy rotation) and confirm from the article. Ignore routine quotes.
+3. For each material item, say which way it should move the market
+   (e.g. "main striker out -> Unders shorten, team drifts") and whether it
+   affects a trade on today's or tomorrow's trade sheet (find them with the
+   Artifact list: "Trade Sheet ..." pages).
+4. Re-price only fixtures with material news (`research --leagues <key>
+   --hours-from 0 --hours-to 36`; ~3 Odds API credits per league; at most 3
+   leagues per watch). Flag a **NEWS TRADE** only when the news should have
+   moved a price that has not moved yet, quoting the price before/after.
+5. Publish to one page per day, "News Watch <date>" (update today's page if it
+   exists; add a timestamped section; don't repeat items already listed).
+   Push-notify only for: a NEWS TRADE, or news that changes a trade on the
+   sheet (kill/downgrade). Otherwise stay quiet. Never invent news or prices.

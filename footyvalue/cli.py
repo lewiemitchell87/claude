@@ -396,6 +396,71 @@ def cmd_feeds(args) -> int:
     return 0
 
 
+def cmd_news_watch(args) -> int:
+    """Team-news watch: upcoming EFL/SPFL fixtures (free Odds API events call)
+    x BBC club feeds -> new team-news headlines grouped by fixture."""
+    import json as _json
+    from datetime import datetime, timedelta, timezone
+    import requests
+    from .data.odds_api import OddsApiResearchClient
+    from .leagues import select_leagues
+    from .news_feeds import CLUBS, fetch_headlines
+    from .teams import resolve
+
+    def get(url):
+        r = requests.get(url, timeout=20, headers={"User-Agent": "footyvalue-scout/1.0"})
+        r.raise_for_status()
+        return r.text
+
+    try:
+        client = OddsApiResearchClient()
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    now = datetime.now(timezone.utc)
+    t0, t1 = (now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+              (now + timedelta(hours=args.hours_ahead)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    since = (now - timedelta(hours=args.since_hours)).isoformat()
+    feed_teams = [t for clubs in CLUBS.values() for t in clubs]
+    out, warnings = [], []
+    for lg in select_leagues(["uk"]):
+        try:
+            events = client.list_events(lg.odds_key, t0, t1)      # free endpoint
+        except Exception as exc:
+            warnings.append(f"{lg.name}: {exc}")
+            continue
+        for ev in events:
+            home, away = ev.get("home_team", ""), ev.get("away_team", "")
+            fx = {"league": lg.name, "kickoff": ev.get("commence_time", ""), "fixture": f"{home} v {away}",
+                  "headlines": []}
+            for name in (home, away):
+                t = resolve(name, feed_teams)
+                if not t:
+                    warnings.append(f"no feed for {name}")
+                    continue
+                try:
+                    for h in fetch_headlines([t], get, since_iso=since):
+                        fx["headlines"].append({"team": t, "title": h.title, "summary": h.summary,
+                                                "link": h.link, "published": h.published})
+                except Exception as exc:
+                    warnings.append(f"{t}: feed error {exc}")
+            if fx["headlines"] or args.all:
+                out.append(fx)
+    out.sort(key=lambda f: f["kickoff"])
+    for fx in out:
+        print(f"\n{fx['kickoff'][5:16].replace('T', ' ')}  {fx['fixture']}  ({fx['league']})")
+        for h in fx["headlines"]:
+            print(f"  {h['published'][5:16].replace('T', ' ')} [{h['team']}] {h['title']}\n      {h['summary']}\n      {h['link']}")
+    if not out:
+        print(f"No new team-news headlines in the last {args.since_hours:g}h for fixtures in the next {args.hours_ahead:g}h.")
+    for w in warnings:
+        print(f"warning: {w}")
+    if args.json:
+        with open(args.json, "w") as fh:
+            _json.dump({"generated_at": now.isoformat(), "fixtures": out, "warnings": warnings}, fh, indent=2)
+    return 0
+
+
 # --------------------------------------------------------------------------- #
 # Argument parsing
 # --------------------------------------------------------------------------- #
@@ -529,6 +594,14 @@ def build_parser() -> argparse.ArgumentParser:
     fd.add_argument("--all", action="store_true", help="Show all headlines, not just team-news ones")
     fd.add_argument("--verbose", action="store_true")
     fd.set_defaults(func=cmd_feeds)
+
+    # news-watch
+    nw = sub.add_parser("news-watch", help="New team-news headlines for upcoming EFL/SPFL fixtures")
+    nw.add_argument("--hours-ahead", type=float, default=36, help="Fixtures kicking off within this window")
+    nw.add_argument("--since-hours", type=float, default=6, help="Only headlines newer than this")
+    nw.add_argument("--all", action="store_true", help="List fixtures even with no new headlines")
+    nw.add_argument("--json", help="Also write results to this JSON file")
+    nw.set_defaults(func=cmd_news_watch)
 
     return p
 
