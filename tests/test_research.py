@@ -300,6 +300,7 @@ def test_news_watch_groups_new_headlines_by_fixture(monkeypatch, capsys, tmp_pat
 
     class Resp:
         text = rss
+        content = rss.encode("utf-8")
         def raise_for_status(self): pass
 
     monkeypatch.setenv("ODDS_API_KEY", "dummy")
@@ -316,3 +317,31 @@ def test_news_watch_groups_new_headlines_by_fixture(monkeypatch, capsys, tmp_pat
     assert fx["fixture"] == "Exeter City v Crawley Town"
     assert {h["team"] for h in fx["headlines"]} == {"Exeter", "Crawley Town"}
     assert all("ruled out" in h["title"] for h in fx["headlines"])     # kit story filtered out
+
+
+def test_news_watch_europe_matches_league_feed_items(monkeypatch, tmp_path):
+    import requests
+    from footyvalue import cli
+    from footyvalue.data import odds_api
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S GMT")
+    rss = (f"<rss><channel><item><title>Cagliari, tornano Mina e Winks per la sfida contro il Milan</title>"
+           f"<description>convocati</description><link>https://g/1</link><pubDate>{now}</pubDate></item>"
+           f"<item><title>Inter, infortunio per Lautaro</title><description>x</description><link>https://g/2</link>"
+           f"<pubDate>{now}</pubDate></item></channel></rss>").encode()
+
+    class Resp:
+        content = rss
+        def raise_for_status(self): pass
+
+    monkeypatch.setenv("ODDS_API_KEY", "dummy")
+    monkeypatch.setattr(requests, "get", lambda url, **kw: Resp())
+    monkeypatch.setattr(odds_api.OddsApiResearchClient, "list_events",
+                        lambda self, sport, a, b: [{"home_team": "Cagliari", "away_team": "AC Milan",
+                                                    "commence_time": "2026-11-30T19:45:00Z"}]
+                        if sport == "soccer_italy_serie_a" else [])
+    out = tmp_path / "eu.json"
+    assert cli.main(["news-watch", "--region", "europe", "--json", str(out)]) == 0
+    fx = json.load(open(out))["fixtures"]
+    assert [f["fixture"] for f in fx] == ["Cagliari v AC Milan"]
+    assert [h["link"] for h in fx[0]["headlines"]] == ["https://g/1"]     # Inter story not matched to Milan

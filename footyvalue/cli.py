@@ -368,15 +368,15 @@ def cmd_feeds(args) -> int:
     from .news_feeds import all_feeds, fetch_headlines
 
     def get(url):
-        r = requests.get(url, timeout=20, headers={"User-Agent": "footyvalue-scout/1.0"})
+        r = requests.get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0 (footyvalue-scout)"})
         r.raise_for_status()
-        return r.text
+        return r.content
 
     if args.check:
         bad = 0
         for div, team, url in all_feeds():
             try:
-                n = get(url).count("<item>")
+                n = get(url).count(b"<item>")
                 ok = n > 0
             except Exception as exc:
                 ok, n = False, str(exc)[:60]
@@ -408,9 +408,9 @@ def cmd_news_watch(args) -> int:
     from .teams import resolve
 
     def get(url):
-        r = requests.get(url, timeout=20, headers={"User-Agent": "footyvalue-scout/1.0"})
+        r = requests.get(url, timeout=20, headers={"User-Agent": "Mozilla/5.0 (footyvalue-scout)"})
         r.raise_for_status()
-        return r.text
+        return r.content
 
     try:
         client = OddsApiResearchClient()
@@ -423,7 +423,42 @@ def cmd_news_watch(args) -> int:
     since = (now - timedelta(hours=args.since_hours)).isoformat()
     feed_teams = [t for clubs in CLUBS.values() for t in clubs]
     out, warnings = [], []
-    for lg in select_leagues(["uk"]):
+    if args.region in ("europe", "all"):
+        from .leagues import LEAGUES_BY_KEY
+        from .news_feeds import LEAGUE_FEEDS, match_league_news
+        cache = {}
+        for key, urls in LEAGUE_FEEDS.items():
+            lg = LEAGUES_BY_KEY.get(key)
+            if lg is None:
+                continue
+            try:
+                events = client.list_events(key, t0, t1)          # free endpoint
+            except Exception as exc:
+                warnings.append(f"{lg.name}: {exc}")
+                continue
+            if not events:
+                continue
+            xs = []
+            for u in urls:
+                if u not in cache:
+                    try:
+                        cache[u] = get(u)
+                    except Exception as exc:
+                        cache[u] = None
+                        warnings.append(f"{lg.name}: feed unavailable {u} ({str(exc)[:60]})")
+                if cache[u]:
+                    xs.append(cache[u])
+            fixtures = [(e.get("home_team", ""), e.get("away_team", "")) for e in events]
+            kick = {(e.get("home_team", ""), e.get("away_team", "")): e.get("commence_time", "") for e in events}
+            matched = match_league_news(xs, fixtures, since_iso=since)
+            for fx in fixtures:
+                hs = matched.get(fx, [])
+                if hs or args.all:
+                    out.append({"league": f"{lg.name} ({lg.country})", "kickoff": kick[fx],
+                                "fixture": f"{fx[0]} v {fx[1]}",
+                                "headlines": [{"team": "", "title": h.title, "summary": h.summary[:300],
+                                               "link": h.link, "published": h.published} for h in hs]})
+    for lg in (select_leagues(["uk"]) if args.region in ("uk", "all") else []):
         try:
             events = client.list_events(lg.odds_key, t0, t1)      # free endpoint
         except Exception as exc:
@@ -450,7 +485,8 @@ def cmd_news_watch(args) -> int:
     for fx in out:
         print(f"\n{fx['kickoff'][5:16].replace('T', ' ')}  {fx['fixture']}  ({fx['league']})")
         for h in fx["headlines"]:
-            print(f"  {h['published'][5:16].replace('T', ' ')} [{h['team']}] {h['title']}\n      {h['summary']}\n      {h['link']}")
+            tag = f"[{h['team']}] " if h["team"] else ""
+            print(f"  {h['published'][5:16].replace('T', ' ')} {tag}{h['title']}\n      {h['summary']}\n      {h['link']}")
     if not out:
         print(f"No new team-news headlines in the last {args.since_hours:g}h for fixtures in the next {args.hours_ahead:g}h.")
     for w in warnings:
@@ -600,6 +636,9 @@ def build_parser() -> argparse.ArgumentParser:
     nw.add_argument("--hours-ahead", type=float, default=36, help="Fixtures kicking off within this window")
     nw.add_argument("--since-hours", type=float, default=6, help="Only headlines newer than this")
     nw.add_argument("--all", action="store_true", help="List fixtures even with no new headlines")
+    nw.add_argument("--region", choices=["uk", "europe", "all"], default="uk",
+                    help="uk = BBC club feeds (EFL/SPFL); europe = league feeds (Spain, Italy, Portugal, Norway, "
+                         "Germany/France once their hosts are allowed)")
     nw.add_argument("--json", help="Also write results to this JSON file")
     nw.set_defaults(func=cmd_news_watch)
 

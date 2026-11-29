@@ -119,7 +119,8 @@ class Headline:
     relevant: bool
 
 
-def parse_feed(xml_text: str, team: str = "") -> List[Headline]:
+def parse_feed(xml_text, team: str = "") -> List[Headline]:
+    """Parse RSS from ``str`` or raw ``bytes`` (bytes avoids mis-guessed encodings)."""
     root = ET.fromstring(xml_text)
     out = []
     for item in root.iter("item"):
@@ -127,7 +128,11 @@ def parse_feed(xml_text: str, team: str = "") -> List[Headline]:
         desc = (item.findtext("description") or "").strip()
         pub = item.findtext("pubDate") or ""
         try:
-            pub = parsedate_to_datetime(pub).isoformat()
+            from datetime import timezone
+            d = parsedate_to_datetime(pub)
+            if d.tzinfo is None:
+                d = d.replace(tzinfo=timezone.utc)
+            pub = d.astimezone(timezone.utc).isoformat()   # UTC so string comparison works
         except (TypeError, ValueError):
             pass
         out.append(Headline(team, title, (item.findtext("link") or "").strip(), pub, desc,
@@ -149,4 +154,114 @@ def fetch_headlines(teams: Iterable[str], get: Callable[[str], str], since_iso: 
                 continue
             out.append(h)
     out.sort(key=lambda h: h.published, reverse=True)
+    return out
+
+
+# --------------------------------------------------------------------------- #
+# League-level feeds for foreign leagues (no per-club feeds exist). Items are
+# matched to fixtures by team name, then filtered with multilingual keywords.
+# --------------------------------------------------------------------------- #
+LEAGUE_FEEDS: Dict[str, List[str]] = {
+    "soccer_spain_la_liga": ["https://www.marca.com/rss/futbol/primera-division.xml"],
+    "soccer_spain_segunda_division": ["https://www.marca.com/rss/futbol/segunda-division.xml"],
+    "soccer_italy_serie_a": ["https://www.gazzetta.it/rss/serie-a.xml", "https://www.tuttomercatoweb.com/rss/"],
+    "soccer_italy_serie_b": ["https://www.gazzetta.it/rss/serie-b.xml", "https://www.tuttomercatoweb.com/rss/"],
+    "soccer_portugal_primeira_liga": ["https://www.record.pt/rss"],
+    "soccer_norway_eliteserien": ["https://www.nrk.no/sport/toppsaker.rss", "https://www.nrk.no/sport/siste.rss"],
+    # Need these hosts allowed first: newsfeed.kicker.de, dwh.lequipe.fr
+    "soccer_germany_bundesliga": ["https://newsfeed.kicker.de/news/bundesliga"],
+    "soccer_germany_bundesliga2": ["https://newsfeed.kicker.de/news/2-bundesliga"],
+    "soccer_france_ligue_one": ["https://dwh.lequipe.fr/api/edito/rss?path=/Football/"],
+}
+
+# Extra UK feeds (previews with team news) used alongside the BBC club feeds.
+UK_EXTRA_FEEDS = ["https://www.sportsmole.co.uk/football/rss.xml",
+                  "https://www.dailyrecord.co.uk/sport/football/?service=rss"]
+
+FOREIGN_KEYWORDS = re.compile(
+    # Italian
+    r"infortun|squalific|indisponibil|assent|recuper|rientr|esoner|nuovo allenatore|turnover|"
+    r"formazion|convocat|lesion|stop di|ko\b|out\b|"
+    # Spanish
+    r"lesi[oó]n|lesionad|baja|sanci[oó]n|sancionad|suspendid|recupera|vuelve|destitu|cesad|"
+    r"nuevo entrenador|rotaci|alineaci|convocatoria|once\b|"
+    # Portuguese
+    r"les[aã]o|lesionad|castig|suspens|baixa|aus[eê]ncia|regress|despedid|novo treinador|"
+    r"rota[cç]|onze\b|convocad|"
+    # Norwegian / Swedish
+    r"skad|utestengt|suspensjon|karantene|sparken|ny trener|rotasjon|lagoppstilling|tropp|"
+    r"avst[aä]ng|sparka|ny tr[aä]nare|startelva|trupp|"
+    # German / French
+    r"verletz|gesperrt|sperre|ausfall|f[aä]llt aus|trainerwechsel|entlassen|"
+    r"bless|suspendu|forfait|absent|entra[iî]neur lim",
+    re.I,
+)
+
+_GENERIC = {"real", "club", "city", "united", "town", "calcio", "futbol", "football", "deportivo",
+            "sporting", "athletic", "atletico", "sport", "fc", "cf", "sc", "ac", "as", "us", "cd", "ud",
+            "rcd", "sd", "fk", "if", "bk", "sk", "aik", "and"}
+
+
+# Clubs sharing a city word, or best known by a nickname/short name.
+_TOKEN_OVERRIDES = {
+    "real madrid": ["real madrid", "merengue", "blancos"],
+    "atletico madrid": ["atletico", "atleti", "colchonero"],
+    "athletic club": ["athletic", "bilbao"],
+    "athletic bilbao": ["athletic", "bilbao"],
+    "real sociedad": ["real sociedad", "la real"],
+    "real betis": ["betis"],
+    "inter milan": ["inter", "nerazzurri"],
+    "internazionale": ["inter", "nerazzurri"],
+    "ac milan": ["milan", "rossoneri"],
+    "juventus": ["juventus", "juve", "bianconeri"],
+    "as roma": ["roma", "giallorossi"],
+    "ss lazio": ["lazio", "biancocelesti"],
+    "sporting cp": ["sporting"],
+    "sporting lisbon": ["sporting"],
+    "fc porto": ["porto", "dragoes"],
+    "sl benfica": ["benfica", "encarnados"],
+    "sc braga": ["braga", "arsenalistas"],
+    "vitoria sc": ["vitoria", "guimaraes"],
+    "bodo glimt": ["bodo glimt", "glimt"],
+}
+
+
+def team_tokens(name: str) -> List[str]:
+    """Distinctive words/phrases of a team name to look for in headlines."""
+    from .teams import normalise
+    if normalise(name) in _TOKEN_OVERRIDES:
+        return _TOKEN_OVERRIDES[normalise(name)]
+    toks = [t for t in normalise(name).split() if len(t) >= 4 and t not in _GENERIC]
+    return toks or [t for t in normalise(name).split() if len(t) >= 3]
+
+
+def mentions(text: str, team: str) -> bool:
+    from .teams import normalise
+    padded = f" {normalise(text)} "
+    return any(f" {t} " in padded for t in team_tokens(team))
+
+
+def match_league_news(xml_texts: Iterable[str], fixtures: Iterable[tuple], since_iso: str = "") -> Dict[tuple, List[Headline]]:
+    """Assign feed items to ``(home, away)`` fixtures that they mention, keeping
+    only team-news items (multilingual keywords) newer than ``since_iso``."""
+    items: List[Headline] = []
+    for x in xml_texts:
+        try:
+            items += parse_feed(x)
+        except ET.ParseError:
+            continue
+    out: Dict[tuple, List[Headline]] = {}
+    seen = set()
+    for fx in fixtures:
+        for h in items:
+            text = h.title + " " + re.sub(r"<[^>]+>", " ", h.summary)
+            if since_iso and h.published and h.published < since_iso:
+                continue
+            if not (NEWS_KEYWORDS.search(text) or FOREIGN_KEYWORDS.search(text)):
+                continue
+            if (fx, h.link) in seen:
+                continue
+            if mentions(text, fx[0]) or mentions(text, fx[1]):
+                seen.add((fx, h.link))
+                out.setdefault(fx, []).append(h)
     return out
