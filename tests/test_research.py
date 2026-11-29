@@ -261,3 +261,27 @@ def test_shortlist_one_goals_position_per_fixture_and_value_budget():
     assert len(goals) == len(set(goals))
     value = sum(i["stake"] for i in res.shortlist if i["budget"] == "value")
     assert value <= cfg.bankroll * cfg.max_daily_pct * cfg.max_value_share + 1e-6
+
+
+# --- BBC club feeds -------------------------------------------------------------
+def test_news_feeds_cover_all_clubs():
+    from footyvalue.news_feeds import CLUBS, all_feeds, feed_url
+    eng = sum(len(CLUBS[d]) for d in ("Premier League", "Championship", "League One", "League Two"))
+    sco = sum(len(v) for k, v in CLUBS.items() if k.startswith("Scottish"))
+    assert (eng, sco) == (92, 42)
+    urls = [u for _, _, u in all_feeds()]
+    assert len(set(urls)) == len(urls)
+    assert feed_url("Man United").endswith("/teams/manchester-united/rss.xml")
+
+
+def test_parse_feed_flags_team_news():
+    from footyvalue.news_feeds import parse_feed
+    xml = """<rss><channel>
+      <item><title>Striker ruled out for six weeks with hamstring injury</title><description>x</description>
+        <link>https://www.bbc.co.uk/sport/football/1</link><pubDate>Sun, 29 Nov 2026 10:00:00 GMT</pubDate></item>
+      <item><title>Club unveil new away kit</title><description>y</description>
+        <link>https://www.bbc.co.uk/sport/football/2</link><pubDate>Sun, 29 Nov 2026 09:00:00 GMT</pubDate></item>
+    </channel></rss>"""
+    hs = parse_feed(xml, "Exeter")
+    assert [h.relevant for h in hs] == [True, False]
+    assert hs[0].published.startswith("2026-11-29T10:00")

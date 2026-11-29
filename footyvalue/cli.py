@@ -361,6 +361,41 @@ def cmd_calibrate(args) -> int:
     return 0
 
 
+def cmd_feeds(args) -> int:
+    """BBC club RSS feeds: --check every URL, or show recent team-news headlines."""
+    from datetime import datetime, timedelta, timezone
+    import requests
+    from .news_feeds import all_feeds, fetch_headlines
+
+    def get(url):
+        r = requests.get(url, timeout=20, headers={"User-Agent": "footyvalue-scout/1.0"})
+        r.raise_for_status()
+        return r.text
+
+    if args.check:
+        bad = 0
+        for div, team, url in all_feeds():
+            try:
+                n = get(url).count("<item>")
+                ok = n > 0
+            except Exception as exc:
+                ok, n = False, str(exc)[:60]
+            if not ok:
+                bad += 1
+            if not ok or args.verbose:
+                print(f"{'OK ' if ok else 'BAD'} {div:22s} {team:20s} {n}  {url}")
+        print(f"\n{len(all_feeds()) - bad}/{len(all_feeds())} feeds OK")
+        return 1 if bad else 0
+    teams = [t.strip() for t in (args.teams or "").split(",") if t.strip()]
+    if not teams:
+        print("give --teams 'Exeter,Crawley Town' (football-data names) or --check", file=sys.stderr)
+        return 2
+    since = (datetime.now(timezone.utc) - timedelta(hours=args.hours)).isoformat()
+    for h in fetch_headlines(teams, get, since_iso=since, only_relevant=not args.all):
+        print(f"{h.published[:16]}  [{h.team}] {h.title}\n    {h.summary}\n    {h.link}")
+    return 0
+
+
 # --------------------------------------------------------------------------- #
 # Argument parsing
 # --------------------------------------------------------------------------- #
@@ -485,6 +520,15 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--prices", choices=["closing", "early"], default="closing")
     c.add_argument("--cache-dir", default="data_cache")
     c.set_defaults(func=cmd_calibrate)
+
+    # feeds
+    fd = sub.add_parser("feeds", help="BBC club news feeds (EFL + Scotland): check URLs / recent team news")
+    fd.add_argument("--check", action="store_true", help="Test every feed URL")
+    fd.add_argument("--teams", help="Comma list of teams (football-data names)")
+    fd.add_argument("--hours", type=float, default=48, help="Look-back window")
+    fd.add_argument("--all", action="store_true", help="Show all headlines, not just team-news ones")
+    fd.add_argument("--verbose", action="store_true")
+    fd.set_defaults(func=cmd_feeds)
 
     return p
 

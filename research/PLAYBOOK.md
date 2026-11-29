@@ -64,7 +64,27 @@ Re-run `calibrate` on the 1st of each month. Only raise
    what is blocked** — never substitute made-up prices.
 
 2. **Scout briefs** — split the shortlist (max ~15 fixtures) into groups of 3–5
-   and give each scout agent the fixtures, idea type, and these checks:
+   and give each scout agent the fixtures, idea type, the source list below and
+   these checks.
+
+   **Sources (read in this order; cite each claim):**
+   - *English league clubs + all 42 SPFL clubs:* BBC club RSS feeds first —
+     `python -m footyvalue.cli feeds --teams "Exeter,Crawley Town" --hours 72`
+     prints recent team-news headlines (injuries, suspensions, manager changes,
+     rotation) with links; open only the relevant articles.
+   - *Full articles (readable):* www.bbc.co.uk/sport, www.skysports.com,
+     www.sportsmole.co.uk (previews have a "Team News" section and predicted
+     line-ups), www.dailyrecord.co.uk (Scotland), www.marca.com (Spain),
+     www.gazzetta.it + www.tuttomercatoweb.com (Italy, incl. Serie B),
+     www.abola.pt + www.record.pt (Portugal), www.nrk.no (Norway),
+     www.fotbollskanalen.se (Sweden).
+   - *Blocked by the sites themselves (bot protection) — use search snippets
+     only:* Squawka, WhoScored, Transfermarkt, AS, Kicker, L'Équipe.
+   - **Do not use NewsNow**: its robots.txt disallows `anthropic-ai` site-wide.
+   - Weather: Open-Meteo's free tier is often rate-limited from this cloud; if
+     it fails, mark weather "unknown" rather than guessing.
+
+   **Checks:**
    - Confirmed/expected absences: first-choice GK, centre-backs, main strikers,
      penalty taker. Recent suspensions.
    - Rotation risk: European/cup fixture in the previous or next 4 days,
