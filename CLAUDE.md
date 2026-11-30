@@ -12,4 +12,4 @@ This repo is `footyvalue`, a football value/trading engine used to produce a
 - Tests: `python -m pytest -q`. Offline demo: `python -m footyvalue.cli research --demo`.
 - Model check: `python -m footyvalue.cli calibrate` (monthly). Install with `python -m pip`, not `pip`.
 - Team news: `python -m footyvalue.cli feeds --teams "..."` (BBC club RSS, 92 EFL + 42 SPFL clubs). Never use NewsNow (robots.txt bars anthropic-ai).
-- Network hosts needed: `api.the-odds-api.com` (odds), `www.football-data.co.uk` (results history).
+- Network hosts needed: `api.the-odds-api.com` (odds), `www.football-data.co.uk` (results history), `feeds.bbci.co.uk`, `newsfeed.kicker.de`, `dwh.lequipe.fr` and the news sites listed in `research/PLAYBOOK.md`.

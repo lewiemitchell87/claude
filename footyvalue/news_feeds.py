@@ -119,13 +119,20 @@ class Headline:
     relevant: bool
 
 
+def _clean(text: Optional[str]) -> str:
+    """Strip literal CDATA wrappers some feeds double-encode (e.g. Record.pt)."""
+    t = (text or "").strip()
+    t = re.sub(r"^<!\[CDATA\[\s*|\s*\]\]>$", "", t)
+    return t.strip()
+
+
 def parse_feed(xml_text, team: str = "") -> List[Headline]:
     """Parse RSS from ``str`` or raw ``bytes`` (bytes avoids mis-guessed encodings)."""
     root = ET.fromstring(xml_text)
     out = []
     for item in root.iter("item"):
-        title = (item.findtext("title") or "").strip()
-        desc = (item.findtext("description") or "").strip()
+        title = _clean(item.findtext("title"))
+        desc = _clean(item.findtext("description"))
         pub = item.findtext("pubDate") or ""
         try:
             from datetime import timezone
@@ -168,10 +175,11 @@ LEAGUE_FEEDS: Dict[str, List[str]] = {
     "soccer_italy_serie_b": ["https://www.gazzetta.it/rss/serie-b.xml", "https://www.tuttomercatoweb.com/rss/"],
     "soccer_portugal_primeira_liga": ["https://www.record.pt/rss"],
     "soccer_norway_eliteserien": ["https://www.nrk.no/sport/toppsaker.rss", "https://www.nrk.no/sport/siste.rss"],
-    # Need these hosts allowed first: newsfeed.kicker.de, dwh.lequipe.fr
+    # Hosts newsfeed.kicker.de and dwh.lequipe.fr (allowed 30 Nov 2026)
     "soccer_germany_bundesliga": ["https://newsfeed.kicker.de/news/bundesliga"],
     "soccer_germany_bundesliga2": ["https://newsfeed.kicker.de/news/2-bundesliga"],
-    "soccer_france_ligue_one": ["https://dwh.lequipe.fr/api/edito/rss?path=/Football/"],
+    "soccer_france_ligue_one": ["https://dwh.lequipe.fr/api/edito/rss?path=/Football/Ligue-1/"],
+    "soccer_france_ligue_two": ["https://dwh.lequipe.fr/api/edito/rss?path=/Football/Ligue-2/"],
 }
 
 # Extra UK feeds (previews with team news) used alongside the BBC club feeds.
@@ -181,19 +189,19 @@ UK_EXTRA_FEEDS = ["https://www.sportsmole.co.uk/football/rss.xml",
 FOREIGN_KEYWORDS = re.compile(
     # Italian
     r"infortun|squalific|indisponibil|assent|recuper|rientr|esoner|nuovo allenatore|turnover|"
-    r"formazion|convocat|lesion|stop di|ko\b|out\b|"
+    r"formazion|convocat|lesion|stop di|\bko\b|\bout\b|"
     # Spanish
     r"lesi[oó]n|lesionad|baja|sanci[oó]n|sancionad|suspendid|recupera|vuelve|destitu|cesad|"
-    r"nuevo entrenador|rotaci|alineaci|convocatoria|once\b|"
+    r"nuevo entrenador|rotaci|alineaci|convocatoria|\bonce\b|"
     # Portuguese
-    r"les[aã]o|lesionad|castig|suspens|baixa|aus[eê]ncia|regress|despedid|novo treinador|"
-    r"rota[cç]|onze\b|convocad|"
+    r"les[aã]o|lesionad|castig|suspens[aã]o|baixa|aus[eê]ncia|regress|despedid|novo treinador|"
+    r"rota[cç]|\bonze\b|convocad|"
     # Norwegian / Swedish
     r"skad|utestengt|suspensjon|karantene|sparken|ny trener|rotasjon|lagoppstilling|tropp|"
     r"avst[aä]ng|sparka|ny tr[aä]nare|startelva|trupp|"
     # German / French
-    r"verletz|gesperrt|sperre|ausfall|f[aä]llt aus|trainerwechsel|entlassen|"
-    r"bless|suspendu|forfait|absent|entra[iî]neur lim",
+    r"verletz|gesperrt|\bsperre|ausfall|f[aä]llt\b[^.]{0,30}\baus\b|trainerwechsel|entlassen|startelf|aufstellung|comeback|"
+    r"bless|suspendu|forfait|\babsent|entra[iî]neur lim|de retour|int[eé]rim|composition",
     re.I,
 )
 

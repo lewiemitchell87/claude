@@ -164,12 +164,10 @@ not have priced yet (press conferences, injuries, rotation, manager changes).
 4b. **Foreign leagues (twice daily, 11:46 and 18:46 watches):**
    `python -m footyvalue.cli news-watch --region europe --hours-ahead 36 --since-hours <N>`
    matches league RSS feeds (Marca: La Liga/La Liga 2; Gazzetta + TuttoMercatoWeb:
-   Serie A/B; Record: Portugal; NRK: Norway) to the fixtures in the window
-   using team names and multilingual team-news keywords. Expect some false
-   matches; confirm from the article. Sweden has no feed (use the site and
-   search). Germany (Kicker) and France (L'Équipe) feeds work only once
-   `newsfeed.kicker.de` and `dwh.lequipe.fr` are allowed; until then use
-   search snippets.
+   Serie A/B; Record: Portugal; NRK: Norway; Kicker: Bundesliga/2. Bundesliga;
+   L'Équipe: Ligue 1/Ligue 2) to the fixtures in the window using team names
+   and multilingual team-news keywords. Expect some false matches; confirm
+   from the article. Sweden has no feed: use the site and web search.
 5. Publish to one page per day, "News Watch <date>" (update today's page if it
    exists; add a timestamped section; don't repeat items already listed).
    Push-notify only for: a NEWS TRADE, or news that changes a trade on the
