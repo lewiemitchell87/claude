@@ -1,0 +1,542 @@
+<title>Pall Mall Content Roadmap</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a single reading column (max 1120px) with a sticky section bar; data lives in scrollable tables, guidance in quiet callouts. */
+:root{
+  --bg:#F4F6F4; --surface:#FFFFFF; --ink:#14201E; --muted:#5A6764; --line:#D9E0DC;
+  --accent:#0E5A53; --accent-soft:#E0EEEA; --amber:#9A5B00; --amber-soft:#FBEBD2;
+  --neutral-soft:#ECEFED; --bar:#9FC7BF; --bar-hi:#0E5A53;
+  --f-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E1413; --surface:#151D1C; --ink:#E5ECE9; --muted:#9BA9A5; --line:#283432;
+  --accent:#5EC4B5; --accent-soft:#15302C; --amber:#F2A53C; --amber-soft:#382810;
+  --neutral-soft:#1C2524; --bar:#2B5B54; --bar-hi:#5EC4B5; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0E1413; --surface:#151D1C; --ink:#E5ECE9; --muted:#9BA9A5; --line:#283432;
+  --accent:#5EC4B5; --accent-soft:#15302C; --amber:#F2A53C; --amber-soft:#382810;
+  --neutral-soft:#1C2524; --bar:#2B5B54; --bar-hi:#5EC4B5; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 64px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:1120px;margin:0 auto}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(1.9rem,4vw,2.7rem);font-weight:800;line-height:1.1}
+h2{font-size:clamp(1.35rem,2.6vw,1.75rem);font-weight:700;line-height:1.2}
+h3{font-size:1.08rem;font-weight:700}
+p{margin:0}
+a{color:var(--accent)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.eyebrow{font-family:var(--f-mono);font-size:.74rem;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.mono{font-family:var(--f-mono)}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+
+header.top{padding-block:40px 24px;display:grid;gap:14px;border-bottom:1px solid var(--line)}
+.lede{max-width:68ch;font-size:1.05rem;color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:.85rem;color:var(--muted)}
+.meta b{color:var(--ink);font-weight:600}
+
+nav.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);
+  display:flex;gap:4px;overflow-x:auto;padding-block:10px;scrollbar-width:none}
+nav.bar a{white-space:nowrap;text-decoration:none;color:var(--muted);font-size:.86rem;font-weight:500;padding:6px 10px;border-radius:6px}
+nav.bar a:hover{background:var(--neutral-soft);color:var(--ink)}
+
+section{padding-block:44px 8px;display:grid;gap:18px;scroll-margin-top:60px}
+.sec-head{display:grid;gap:8px;max-width:75ch}
+.sec-head p{color:var(--muted)}
+
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:2px}
+.stat .v{font-family:var(--f-display);font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .l{font-size:.82rem;color:var(--muted)}
+@media (max-width:720px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.two{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.two{grid-template-columns:1fr}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:12px;min-width:0}
+.chart svg{width:100%;height:auto;display:block}
+.chart text{fill:var(--muted);font-family:var(--f-mono);font-size:10px}
+.chart .val{fill:var(--ink);font-size:10px}
+.findings{display:grid;gap:10px;margin:0;padding-left:18px}
+.findings li{padding-left:2px}
+
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;counter-reset:s}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:6px;align-content:start;min-width:0}
+.step .n{font-family:var(--f-mono);font-size:.75rem;color:var(--accent);font-weight:500}
+.step p{font-size:.9rem;color:var(--muted)}
+@media (max-width:860px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.steps{grid-template-columns:1fr}}
+
+.prong{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.prong .tag{font-family:var(--f-mono);font-size:.75rem;background:var(--accent);color:var(--surface);padding:3px 8px;border-radius:4px}
+
+.tbl{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--f-mono);font-weight:500;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);background:var(--neutral-soft);white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.url{font-family:var(--f-mono);font-size:.78rem;word-break:break-all;color:var(--ink)}
+.url-cell{min-width:220px;max-width:300px}
+.q{display:block;font-size:.82rem;color:var(--muted)}
+.q b{color:var(--ink);font-weight:500}
+.act{min-width:240px}
+.chip{display:inline-block;font-family:var(--f-mono);font-size:.7rem;font-weight:500;padding:2px 7px;border-radius:999px;white-space:nowrap}
+.p1{background:var(--accent);color:var(--surface)}
+.p2{background:var(--amber-soft);color:var(--amber)}
+.p3{background:var(--neutral-soft);color:var(--muted)}
+.kind{background:var(--accent-soft);color:var(--accent)}
+.kind.new{background:var(--amber-soft);color:var(--amber)}
+.sub{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sub p{color:var(--muted);font-size:.9rem;max-width:70ch}
+
+.callout{background:var(--accent-soft);border-radius:10px;padding:14px 16px;display:grid;gap:6px;font-size:.92rem}
+.callout.warn{background:var(--amber-soft)}
+.callout b{font-weight:600}
+
+.clusters{display:grid;gap:14px}
+.cluster{background:var(--surface);border:1px solid var(--line);border-radius:10px;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);overflow:hidden}
+@media (max-width:860px){.cluster{grid-template-columns:1fr}}
+.cluster .left{padding:16px 18px;display:grid;gap:10px;align-content:start;min-width:0}
+.cluster .right{padding:16px 18px;display:grid;gap:8px;align-content:start;background:var(--neutral-soft);min-width:0}
+.c-head{display:flex;gap:8px 12px;flex-wrap:wrap;align-items:baseline}
+.c-tot{font-family:var(--f-mono);font-size:.8rem;color:var(--muted)}
+.qlist{width:100%;font-size:.84rem}
+.qlist td{padding:5px 0;border-bottom:1px dashed var(--line)}
+.qlist td.r{padding-left:10px;color:var(--muted);font-family:var(--f-mono);font-size:.78rem}
+.h2s{font-family:var(--f-display);font-weight:600;font-size:.98rem}
+.ans{font-size:.88rem}
+.ph{background:var(--amber-soft);color:var(--amber);padding:0 3px;border-radius:3px}
+
+.phases{display:grid;gap:12px}
+.phase{display:grid;grid-template-columns:180px minmax(0,1fr);gap:16px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+@media (max-width:640px){.phase{grid-template-columns:1fr}}
+.phase ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:.9rem}
+.phase .when{display:grid;gap:4px;align-content:start}
+.phase .when b{font-family:var(--f-display);font-size:1.05rem}
+
+footer{margin-top:48px;padding-top:18px;border-top:1px solid var(--line);font-size:.82rem;color:var(--muted);display:grid;gap:6px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+html{scroll-behavior:smooth}
+</style>
+
+<div class="wrap">
+<header class="top">
+  <span class="eyebrow">Content plan · prepared for Christine</span>
+  <h1>Pall Mall Estates Content Roadmap</h1>
+  <p class="lede">A three-part plan built from 12 months of Google Search Console data: which existing pages to improve, which new pages to create, and which long-tail questions to answer near the top of pages that already rank.</p>
+  <div class="meta">
+    <span>Data: <b>GSC, web search, 12 months to 30 Nov 2026</b></span>
+    <span>Exports: <b>All queries &amp; pages</b> + <b>Regex 8+ word queries</b></span>
+    <span>Site: <b>pallmallestates.co.uk</b></span>
+  </div>
+</header>
+
+<nav class="bar" aria-label="Sections">
+  <a href="#snapshot">Snapshot</a>
+  <a href="#method">How we apply it</a>
+  <a href="#improve">1 · Improve existing</a>
+  <a href="#new">2 · New pages</a>
+  <a href="#longtail">3 · Long-tail questions</a>
+  <a href="#housekeeping">Housekeeping</a>
+  <a href="#roadmap">Roadmap</a>
+</nav>
+
+<!-- SNAPSHOT -->
+<section id="snapshot">
+  <div class="sec-head">
+    <span class="eyebrow">Where we are</span>
+    <h2>Lots of visibility, not enough clicks</h2>
+    <p>The site appears in Google often, but mostly on page 2–3. Searchers see us and choose someone else. The fix is mostly on pages we already have.</p>
+  </div>
+  <div class="stats">
+    <div class="stat"><span class="v">2.34M</span><span class="l">Impressions, last 12 months</span></div>
+    <div class="stat"><span class="v">13,457</span><span class="l">Clicks, last 12 months</span></div>
+    <div class="stat"><span class="v">0.57%</span><span class="l">Average click-through rate</span></div>
+    <div class="stat"><span class="v">−41%</span><span class="l">Monthly clicks, Feb peak (1,462) to Oct (859)</span></div>
+  </div>
+  <div class="two">
+    <div class="panel chart">
+      <div class="sub"><h3>Clicks per month</h3><span class="eyebrow">Dec 2025 – Nov 2026</span></div>
+      <svg id="chart" viewBox="0 0 560 210" role="img" aria-label="Monthly clicks from December 2025 to November 2026, peaking at 1,462 in February and falling to 859 in October"></svg>
+    </div>
+    <div class="panel">
+      <h3>What the data says</h3>
+      <ul class="findings">
+        <li><b>Big pages sit just off page 1.</b> The Birmingham hub (128k impressions) and the commercial lease guide (104k) average positions 18–20 with 0.1–0.2% CTR.</li>
+        <li><b>Guides rank for questions they don't answer up front.</b> The lease registration, VAT and "live in commercial property" pages rank in the top 10 for exact questions but get almost no clicks.</li>
+        <li><b>1,000 long-tail questions (8+ words) earned 33,900 impressions and 17 clicks.</b> These are free topic ideas from real searchers.</li>
+        <li><b>280 of them read like AI prompts</b> ("context: location: united kingdom… question: …"). Short, direct answers near the top help with Google's AI results too.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- METHOD -->
+<section id="method">
+  <div class="sec-head">
+    <span class="eyebrow">The method</span>
+    <h2>Answer the question near the top of the page that already ranks</h2>
+    <p>Google already trusts these pages for these searches. Adding a clear answer to the exact question moves them up and earns the click. Repeat this for every page in parts 1 and 3.</p>
+  </div>
+  <div class="steps">
+    <div class="step"><span class="n">Step 1</span><h3>Find the question</h3><p>In Search Console, open Performance and click a query from this plan. The Pages tab shows which of our pages ranks for it.</p></div>
+    <div class="step"><span class="n">Step 2</span><h3>Add it near the top</h3><p>Add an H2 phrased as the question, then a 40–60 word direct answer straight underneath, above the fold where possible.</p></div>
+    <div class="step"><span class="n">Step 3</span><h3>Rewrite title and meta</h3><p>Put the main keyword at the start of the title tag and H1. Write a meta description that promises the answer.</p></div>
+    <div class="step"><span class="n">Step 4</span><h3>Mark up and measure</h3><p>Add the Q&amp;As to an FAQ block, link to relevant listings, request indexing, then compare CTR and position after 4–6 weeks.</p></div>
+  </div>
+</section>
+
+<!-- PRONG 1 -->
+<section id="improve">
+  <div class="sec-head">
+    <div class="prong"><span class="tag">Part 1</span><h2>Existing pages to improve</h2></div>
+    <p>Pages with high impressions and weak click-through. Split into quick wins (already ranking in positions 5–15, so a better title and answer box should lift clicks fast) and overhauls (big impressions stuck on page 2–3 that need fuller rewrites).</p>
+  </div>
+
+  <div class="sub"><h3>1A · Quick wins: positions 5–15</h3><p>Low effort. Title, meta, answer box and FAQ. <span id="qw-uplift"></span></p></div>
+  <div class="tbl"><table id="t-quick"></table></div>
+
+  <div class="sub" style="margin-top:12px"><h3>1B · Overhauls: big impressions, positions 16–40</h3><p>Higher effort. Rewrite and expand, merge duplicates, and match the head keyword in title and H1.</p></div>
+  <div class="tbl"><table id="t-over"></table></div>
+</section>
+
+<!-- PRONG 2 -->
+<section id="new">
+  <div class="sec-head">
+    <div class="prong"><span class="tag">Part 2</span><h2>New pages to target winnable search volume</h2></div>
+    <p>Topics where Google already shows us for related searches but we have no page built for the intent. Impressions here are what we earn today without a dedicated page, so the real volume is higher. Location and service pages should only go live where there is stock to show.</p>
+  </div>
+  <div class="tbl"><table id="t-new"></table></div>
+</section>
+
+<!-- PRONG 3 -->
+<section id="longtail">
+  <div class="sec-head">
+    <div class="prong"><span class="tag">Part 3</span><h2>Long-tail questions to answer</h2></div>
+    <p>From the regex export (queries of 8+ words). Grouped by topic, each with the page that should answer it, the H2 to add, and a draft answer to place near the top. Draft answers on tax, legal and insurance points should be checked before publishing. Amber text marks details only Pall Mall Estates can fill in.</p>
+  </div>
+  <div class="callout warn"><span><b>Left out as noise:</b> brand/address lookups, "shopping kingdom" warehouse sizes (1,833 impressions), "commercial public space operator" business-model queries, Dubai and Calgary searches, and unrelated questions such as telephone etiquette.</span></div>
+  <div class="clusters" id="clusters"></div>
+</section>
+
+<!-- HOUSEKEEPING -->
+<section id="housekeeping">
+  <div class="sec-head">
+    <span class="eyebrow">Before we start</span>
+    <h2>Technical housekeeping</h2>
+    <p>Several pages compete with copies of themselves, which splits ranking signals. Fixing this makes every content change above count for more.</p>
+  </div>
+  <div class="tbl"><table>
+    <thead><tr><th>Issue</th><th>Example from the data</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>Trailing-slash duplicates</td><td><span class="url">/can-commercial-property-be-lived-in</span> gets 1,524 impressions alongside the slash version's 14,702. Same for the VAT, insurance and business rates posts.</td><td>301 redirect non-slash to slash, and set self-referencing canonicals.</td></tr>
+      <tr><td>Competing pages for one topic</td><td><span class="url">/greater-london/london/workshop/</span> (27k) vs <span class="url">/workshop-space-to-rent-in-london/</span> (51k). Two West Midlands yard pages. Two "renting a commercial property" guides.</td><td>Pick one winner per topic, merge content, redirect the other.</td></tr>
+      <tr><td>Legacy URL patterns indexed</td><td><span class="url">/properties-to-let/…</span>, <span class="url">/commercial-property-to-let-leyton</span>, <span class="url">/region/workshop/…</span>, <span class="url">/industrial/london/london-east/leyton-high-road/</span> (9,871 impressions, pos 18.7).</td><td>Redirect to the current listing or hub page.</td></tr>
+      <tr><td>PDF brochures ranking</td><td><span class="url">/pub/media/developer/productdownloads/…pdf</span> files rank for Canvey Island, Carlton and Leyton searches.</td><td>Link each PDF to its HTML listing and canonicalise to it (HTTP header), so the page gets the click.</td></tr>
+      <tr><td>Off-topic traffic</td><td>"jeans cafe" (5,099 impressions) and the Jeans Cafe review page (8,062).</td><td>Leave as is. Not a priority and not our audience.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- ROADMAP -->
+<section id="roadmap">
+  <div class="sec-head">
+    <span class="eyebrow">Sequencing</span>
+    <h2>Suggested roadmap</h2>
+    <p>Quick wins first because they show results within weeks. Bigger rewrites and new pages follow, in priority order.</p>
+  </div>
+  <div class="phases">
+    <div class="phase"><div class="when"><b>Phase 1</b><span class="muted">December – January</span></div>
+      <ul><li>Housekeeping: redirects, canonicals, merge duplicate pages.</li><li>All quick wins in 1A: titles, meta, answer boxes, FAQs.</li><li>Add the long-tail answers in part 3 that map to existing pages.</li></ul></div>
+    <div class="phase"><div class="when"><b>Phase 2</b><span class="muted">January – February</span></div>
+      <ul><li>P1 overhauls: Birmingham hub, basics of a commercial lease, Birmingham warehouse and workshop pages, London workshop merge, building insurance post, yard pages.</li></ul></div>
+    <div class="phase"><div class="when"><b>Phase 3</b><span class="muted">February – March</span></div>
+      <ul><li>P1 new pages: rental cost guide, garage and mechanic workshops, South East London hub, Leyton hub, Birmingham shops.</li></ul></div>
+    <div class="phase"><div class="when"><b>Phase 4</b><span class="muted">March – April</span></div>
+      <ul><li>P2 overhauls and new pages: insurance consolidation, business rates merge, short-term leases guide, land to let, renting checklist, office space calculator, hobby and maker space.</li></ul></div>
+    <div class="phase"><div class="when"><b>Every month</b><span class="muted">Ongoing</span></div>
+      <ul><li>Re-run the 8+ word regex export and add new questions to the matching pages.</li><li>Track CTR, average position and clicks for each changed page 4–6 weeks after publishing.</li></ul></div>
+  </div>
+</section>
+
+<footer>
+  <span>Figures are Google Search Console totals for the 12 months to 30 November 2026. Query and page exports are each capped at 1,000 rows, so totals for clusters are lower bounds.</span>
+  <span>Positions are average positions across all impressions, so a page can rank higher for its best queries than its average suggests.</span>
+</footer>
+</div>
+
+<script>
+(function(){
+const fmt=n=>n.toLocaleString('en-GB');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const chip=p=>`<span class="chip p${p}">P${p}</span>`;
+
+/* ---------- chart ---------- */
+const months=['Dec','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov'];
+const clicks=[1015,1429,1462,1383,1178,1043,1113,1067,959,935,859,967];
+const svg=document.getElementById('chart');
+const W=560,H=210,pl=8,pr=40,pt=22,pb=24,max=1600;
+const bw=(W-pl-pr)/12;
+let s=`<line x1="${pl}" x2="${W-pr}" y1="${H-pb}" y2="${H-pb}" stroke="var(--line)"/>`;
+[500,1000,1500].forEach(v=>{const y=H-pb-(v/max)*(H-pt-pb);s+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-dasharray="2 4"/><text x="${W-2}" y="${y+3}" text-anchor="end">${fmt(v)}</text>`});
+clicks.forEach((v,i)=>{const h=(v/max)*(H-pt-pb),x=pl+i*bw+bw*0.18,w=bw*0.64,y=H-pb-h;const hi=(i===2||i===10);
+ s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${hi?'var(--bar-hi)':'var(--bar)'}"/>`;
+ if(hi) s+=`<text class="val" x="${x+w/2}" y="${y-5}" text-anchor="middle">${fmt(v)}</text>`;
+ s+=`<text x="${x+w/2}" y="${H-8}" text-anchor="middle">${months[i]}</text>`});
+svg.innerHTML=s;
+
+/* ---------- 1A quick wins ---------- */
+const quick=[
+ {u:'/latest-commercial-property-news/how-does-vat-work-when-leasing-commercial-property/',i:32374,c:231,p:12.0,p_:1,
+  q:[['vat on commercial property rent',1171,6.1],['is commercial rent exempt from vat',758,4.7],['vat on business rent',608,5.4],['vat on commercial rent',528,5.7]],
+  a:'Retitle "Do You Pay VAT on Commercial Rent? Option to Tax Explained". Open with a two-sentence answer (exempt by default; 20% if the landlord has opted to tax). Add FAQ from the VAT cluster in part 3.'},
+ {u:'/latest-commercial-property-news/can-commercial-property-be-lived-in/',i:14702,c:40,p:9.2,p_:1,
+  q:[['can you live in a commercial property',1482,9.0],['+71 long-tail variants',1820,7]],
+  a:'Answer "Can you live in a commercial property?" in the first paragraph. Add H2s for buying vs renting, warehouses and industrial units. Redirect the non-slash duplicate (1,524 impressions).'},
+ {u:'/resource/why-should-you-register-a-commercial-lease/',i:11954,c:65,p:6.4,p_:1,
+  q:[['when does a lease need to be registered',200,6.1],['does a commercial lease need to be registered',173,10.7],['does a 5 / 7 year lease need to be registered',127,8]],
+  a:'Change H1/title to the question "Does a Commercial Lease Need to Be Registered?". Put the 7-year rule in bold in the first 50 words. Add a short table: lease length vs registration needed.'},
+ {u:'/resource/birmingham-tyseley-area-guide/',i:15139,c:19,p:11.3,p_:2,
+  q:[['tyseley birmingham',2133,9.0],['unit to let tyseley',1028,10.4],['tysley',771,10.9]],
+  a:'Add an "Available units in Tyseley" block near the top with live listings, and "Units to let in Tyseley" in the title.'},
+ {u:'/resource/birmingham-balsall-heath-area-guide/',i:15109,c:29,p:9.8,p_:3,
+  q:[['balsall heath',7751,9.7],['balsall heath birmingham',985,9.8],['aston and balsall heath are in which city',41,6.2]],
+  a:'Mostly local/informational searches. Sharpen title and meta ("Balsall Heath, Birmingham: Area Guide for Businesses"), add a nearby-units block. Low commercial value but cheap.'},
+ {u:'/resource/a-guide-to-business-in-birmingham/',i:21333,c:54,p:12.3,p_:2,
+  q:[['birmingham industry',808,7.0],['businesses in birmingham',558,10.3]],
+  a:'Add a key-industries summary at the top and link to the Birmingham warehouse, workshop and industrial pages.'},
+ {u:'/latest-commercial-property-news/affordable-workshop-space-for-side-hustles/',i:17418,c:25,p:14.1,p_:2,
+  q:[['workshop location',2565,10.6],['workshop spaces',2137,14.8],['hobby space for rent',796,20.7]],
+  a:'Add "How much does a small workshop cost to rent?" answer box and a list of small units under a set size. Link to the new cost guide and hobby space page.'},
+ {u:'/medium-large-offices/  +  /small-medium-offices/',i:24905,c:72,p:10.7,p_:2,
+  q:[['how many people can fit in 1,000 sq ft office',304,11.3],['typical size large commercial office building sq ft',255,3.6]],
+  a:'Add a sizing guide near the top ("A 1,000 sq ft office fits about 10–12 people"). Link to the office space calculator.'},
+ {u:'/small-industrial-unit/',i:12557,c:123,p:10.0,p_:2,
+  q:[['small commercial unit to rent',627,8.0],['small commercial space for rent',493,8.1],['are there small business units to rent in birmingham?',62,5.6]],
+  a:'Lead with what counts as "small" (sq ft range) and how many units are live. Add filters or anchor links by city.'},
+ {u:'/south-east/canvey-island/',i:4279,c:51,p:8.8,p_:2,
+  q:[['commercial property to rent canvey island',3405,14.9],['canvey island commercial property to rent',523,12.8]],
+  a:'Put "Commercial Property to Rent in Canvey Island" in title and H1. Canonicalise the brochure PDF and the /commercial-property-to-let-canvey-island duplicate to this page.'},
+ {u:'/commercial-property-to-let-in-the-south-west1/thame/',i:3529,c:26,p:9.7,p_:2,
+  q:[['commercial property to rent thame',2220,8.3]],
+  a:'Title and H1 to "Commercial Property to Rent in Thame". Add a short intro about the location and the unit sizes available.'},
+ {u:'/commercial-property-to-let-in-the-west-midlands/lichfield/  +  /resource/lichfield-area-guide/',i:7162,c:64,p:13.5,p_:2,
+  q:[['commercial property to rent lichfield',2891,14.5]],
+  a:'Make the listings page the target: keyword-led title, intro and FAQ. Link the area guide (0.08% CTR) to it with "commercial property to rent in Lichfield" anchor text.'},
+ {u:'/latest-commercial-property-news/what-are-the-key-differences-in-commercial-property-classifications/',i:10233,c:28,p:15.0,p_:2,
+  q:[['what’s the difference between class e and b2',114,49.8],['a3 / d1 property to let (old use classes)',2487,20]],
+  a:'Add a use-class table (old class → new class) and an answer box on Class E vs B2. People still search old classes like A3 and D1.'},
+ {u:'/latest-commercial-property-news/the-key-to-a-trade-counter-that-works-for-you-and-your-customers/',i:3086,c:16,p:10.8,p_:3,
+  q:[['how do i find units suitable for trade counter operations?',65,8.5],['what is a trade counter unit',18,7.1]],
+  a:'Add "What is a trade counter unit?" answer box and link to /trade/ listings.'},
+ {u:'/resource/considerations-yard-space-to-rent/',i:2930,c:14,p:12.1,p_:3,
+  q:[['secure yard for storing vehicles and materials',47,2.5],['open storage yard to rent',768,30.4]],
+  a:'Add a security and lease checklist for yard-only sites (fencing, CCTV, surfacing, drainage, permitted use).'},
+ {u:'/latest-commercial-property-news/whats-it-like-living-above-a-retail-unit/',i:5693,c:30,p:10.0,p_:3,
+  q:[['can you live above a shop / retail unit',0,0]],
+  a:'Link to the "can commercial property be lived in" page and add a short planning answer near the top.'},
+];
+const tq=document.getElementById('t-quick');
+let h=`<thead><tr><th>Priority</th><th>Page</th><th class="r">Impr.</th><th class="r">Clicks</th><th class="r">CTR</th><th class="r">Avg pos</th><th>Queries to target (impr. · pos)</th><th>What to do</th></tr></thead><tbody>`;
+let uplift=0;
+quick.forEach(r=>{const ctr=r.c/r.i;uplift+=Math.max(0,0.015-ctr)*r.i;
+ h+=`<tr><td>${chip(r.p_)}</td><td class="url-cell"><span class="url">${esc(r.u)}</span></td><td class="r">${fmt(r.i)}</td><td class="r">${fmt(r.c)}</td><td class="r">${(ctr*100).toFixed(2)}%</td><td class="r">${r.p.toFixed(1)}</td><td>${r.q.filter(q=>q[1]).map(q=>`<span class="q"><b>${esc(q[0])}</b> · ${fmt(q[1])}${q[2]?' · '+q[2]:''}</span>`).join('')||'<span class="q">Supporting page</span>'}</td><td class="act">${esc(r.a)}</td></tr>`});
+tq.innerHTML=h+'</tbody>';
+document.getElementById('qw-uplift').textContent=`If these pages reached a 1.5% CTR at today's impressions, that is roughly ${fmt(Math.round(uplift/10)*10)} extra clicks a year (illustrative).`;
+
+/* ---------- 1B overhauls ---------- */
+const over=[
+ {u:'/commercial-property-to-let-in-the-west-midlands/birmingham/',i:128522,c:185,p:17.8,p_:1,
+  q:[['industrial units in birmingham',4090,28.3],['industrial units to let birmingham',3762,24.6],['commercial property to let birmingham',3286,18.5],['commercial property for rent birmingham',3208,16.8]],
+  a:'Our biggest page. Add a keyword-led intro, a summary table of property types and areas with links, live unit counts, and an FAQ. Strengthen /birmingham/industrial/ (pos 35.9) for the "industrial units" terms rather than relying on the hub.'},
+ {u:'/resource/the-basics-of-a-commercial-lease/',i:104120,c:181,p:20.5,p_:1,
+  q:[['commercial lease',13767,17.8],['commercial leases',5529,9.9],['commercial lease agreement',3249,22.1],['how do commercial leases work',1390,11.4],['what is a commercial lease',1202,29.5]],
+  a:'Rewrite as the definitive "What Is a Commercial Lease? A UK Guide". Definition in the first 50 words, then H2s for how they work, typical terms, costs, landlord vs tenant duties, break clauses, registration. Pull in the lease long-tail in part 3.'},
+ {u:'/commercial-property-to-let-in-the-west-midlands/birmingham/warehouse-space-to-rent-in-birmingham/',i:58502,c:101,p:19.9,p_:1,
+  q:[['warehouse to rent birmingham',3628,12.8],['warehouses in birmingham',3059,19.5],['warehouse for rent birmingham',2922,15.4],['warehouse to let birmingham',2487,16.6]],
+  a:'Title "Warehouse to Rent in Birmingham". Add size bands, the main estates and areas with links, an FAQ on costs and lease terms. Link from the "top locations in Birmingham for warehouses" post.'},
+ {u:'/commercial-property-to-let-in-the-west-midlands/birmingham/workshop-space-to-rent-in-birmingham/',i:43037,c:245,p:26.7,p_:1,
+  q:[['workshop space',6689,20.8],['workshop to rent birmingham',2216,14.6],['small workshop to rent birmingham',1138,16.9],['garage workshop to rent birmingham',1114,15.8]],
+  a:'Already our best-clicking workshop page. Add "how much does a workshop cost to rent" answer, small-unit section, and link to the new garage and mechanic page.'},
+ {u:'/greater-london/london/workshop-space-to-rent-in-london/  +  /greater-london/london/workshop/',i:78324,c:48,p:21.9,p_:1,
+  q:[['workshop to rent london',3655,23.0],['workshop space to rent london',1000,20.3],['small workshop to rent london',743,18.8],['workshops to rent london',696,19.9]],
+  a:'Two pages compete. Merge into one "Workshop Space to Rent in London" page split by area (East, South East, Central) and redirect the other. CTR is only 0.05%.'},
+ {u:'/west-midlands/yard-space-to-let-in-west-midlands/  +  /yard/  +  /commercial-property-to-let-in-the-west-midlands/yard-space-to-rent-in-the-west-midlands/',i:45802,c:723,p:23.3,p_:1,
+  q:[['yard space for rent',4708,20.1],['yard for rent',4673,21.8],['yard to rent',3423,26.0],['storage yard for rent',1109,23.3]],
+  a:'Yards are our strongest click earner (31k impressions across 69 queries). Merge the two West Midlands yard pages, make /yard/ the national hub, and add FAQs on security, surfacing and permitted use.'},
+ {u:'/latest-commercial-property-news/are-tenants-liable-for-building-insurance-when-letting-commercial-property/',i:12120,c:13,p:26.9,p_:1,
+  q:[['who is responsible for commercial building insurance landlord or tenant',2108,43.3],['who should pay building insurance on commercial property',985,14.8],['who pays building insurance landlord or tenant uk',707,35.9]],
+  a:'Largest long-tail cluster on the site (4,599 impressions, 1 click). Retitle "Who Pays Building Insurance on a Commercial Property?" and answer in the first paragraph. Merge in /essential-insurance-coverage-for-commercial-tenants/ (9,646 impr, pos 37.8).'},
+ {u:'/latest-commercial-property-news/what-is-commercial-property-and-casualty-insurance/',i:40319,c:18,p:34.6,p_:2,
+  q:[['commercial property insurance coverage',2154,28.4],['commercial casualty insurance',925,15.5],['what does commercial property and casualty insurance cover?',179,6.5]],
+  a:'The long questions rank around position 6 but the page averages 34.6. Explain the UK equivalent (property + liability cover) up front, add a "what it covers" table, and cover the liability-insurance questions in part 3.'},
+ {u:'/warehouses-in-london/',i:52958,c:46,p:24.5,p_:2,
+  q:[['warehouses in london',2200,15.1],['warehouse to let london',1970,13.5],['warehouses to rent in city of london',1117,31.5]],
+  a:'Add an area breakdown (East, South East, North) with listings and a costs FAQ. Use "Warehouses to Rent in London" in title and H1.'},
+ {u:'/greater-london/east-london/',i:44778,c:15,p:33.1,p_:2,
+  q:[['commercial property to let east london',4031,22.1]],
+  a:'Keyword-led title and intro, area sections (Leyton, Stratford, etc.) linking to the new Leyton hub. Currently 0.03% CTR.'},
+ {u:'/south-east/milton-keynes/  +  /south-east/milton-keynes/retail/',i:44986,c:122,p:28.1,p_:2,
+  q:[['industrial units in milton keynes',2831,26.1],['shops to rent in milton keynes',2723,22.4],['retail units in milton keynes',2029,18.0],['commercial property milton keynes',1856,21.6]],
+  a:'Build out the retail page for "shops to rent in Milton Keynes" and add an industrial section to the hub. Link Kiln Farm (already strong) from both.'},
+ {u:'/warehouses-in-west-midlands/',i:37926,c:89,p:26.0,p_:2,
+  q:[['warehouse to rent west midlands',553,23.0],['units to rent west midlands',730,18.8]],
+  a:'Region intro with town links (Birmingham, Wolverhampton, Walsall, Dudley), size bands and FAQ.'},
+ {u:'/short-term-let/',i:18067,c:40,p:25.2,p_:2,
+  q:[['short term commercial lease',6079,13.3],['where can i find retail spaces that allow short-term leases?',243,6.3]],
+  a:'Add a top section explaining your short-term terms (minimum term, notice, what’s included). Link to the new short-term leases guide.'},
+ {u:'/resource/the-complete-guide-to-renting-a-commercial-property/  +  /resource/the-process-of-renting-a-commercial-property/',i:30304,c:33,p:32.8,p_:2,
+  q:[['renting a commercial property',1030,21.2],['what do i need to rent a commercial property',123,16.5]],
+  a:'Two guides on one topic. Merge into one, redirect the other, and link to the new renting checklist.'},
+ {u:'/latest-commercial-property-news/a-guide-to-commercial-property-management-fees/',i:17006,c:88,p:22.5,p_:2,
+  q:[['commercial property management fees',679,23.2],['property management fees',593,13.0]],
+  a:'Answer "What are typical commercial property management fees?" with a range in the first paragraph and a breakdown table.'},
+ {u:'/latest-commercial-property-news/all-you-need-to-know-about-business-rates/  +  /what-are-business-rates/',i:16072,c:17,p:40.4,p_:2,
+  q:[['what is a rateable value of a property',180,74],['do you pay business rates on serviced offices',65,70]],
+  a:'Merge the two posts. Add answer boxes on rateable value, small business rate relief and who pays rates on a rented property.'},
+ {u:'/latest-commercial-property-news/how-to-change-commercial-use-class-on-a-property/',i:11858,c:44,p:24.4,p_:3,
+  q:[['use class change commercial',0,0]],
+  a:'Add a step list (check current class, permitted development, planning application) near the top, plus the old-to-new class table.'},
+ {u:'/studio/  +  /greater-london/london/studio/',i:30982,c:69,p:30.3,p_:3,
+  q:[['studio space to rent',901,28.3],['studio space to rent london',846,33.6],['creative studio space for rent',717,18.5]],
+  a:'Rewrite intros around creative and studio use; link to the hobby and maker space page.'},
+ {u:'/latest-commercial-property-news/how-do-break-clauses-work-in-commercial-property-leases/',i:5305,c:4,p:53.6,p_:3,
+  q:[['what is a break clause in a lease',232,89.2]],
+  a:'Open with a one-sentence definition and an example notice timeline.'},
+];
+const to=document.getElementById('t-over');
+h=`<thead><tr><th>Priority</th><th>Page</th><th class="r">Impr.</th><th class="r">Clicks</th><th class="r">CTR</th><th class="r">Avg pos</th><th>Queries to target (impr. · pos)</th><th>What to do</th></tr></thead><tbody>`;
+over.forEach(r=>{const ctr=r.c/r.i;
+ h+=`<tr><td>${chip(r.p_)}</td><td class="url-cell"><span class="url">${esc(r.u)}</span></td><td class="r">${fmt(r.i)}</td><td class="r">${fmt(r.c)}</td><td class="r">${(ctr*100).toFixed(2)}%</td><td class="r">${r.p.toFixed(1)}</td><td>${r.q.filter(q=>q[1]).map(q=>`<span class="q"><b>${esc(q[0])}</b> · ${fmt(q[1])} · ${q[2]}</span>`).join('')||'<span class="q">Page-level opportunity</span>'}</td><td class="act">${esc(r.a)}</td></tr>`});
+to.innerHTML=h+'</tbody>';
+
+/* ---------- 2 new pages ---------- */
+const nw=[
+ {t:'How much does it cost to rent a workshop, warehouse or industrial unit?',u:'/resource/how-much-does-it-cost-to-rent-a-workshop/',type:'Guide',p_:1,imp:4330,
+  e:'77 long-tail cost questions (3,692 impr) plus price-per-sq-ft questions for London (638). "how much does it cost to rent a workshop" alone: 1,138 impr. No cost page exists, and none of these got a click.',
+  l:'Birmingham and London workshop pages, side-hustle post, small industrial unit page'},
+ {t:'Mechanic garages and car workshops to rent',u:'/workshop/garage-and-mechanic-workshops/',type:'Landing',p_:1,imp:8266,
+  e:'38 garage/mechanic/car workshop queries (8,012 impr). "mechanic garage for rent birmingham" already ranks 8.1 with 2% CTR from a generic page. Plus "can I rent a space to work on my car" long-tail.',
+  l:'Birmingham workshop page, yard pages'},
+ {t:'Commercial property to let in South East London',u:'/greater-london/south-east-london/',type:'Location hub',p_:1,imp:4491,
+  e:'"light industrial units to let south east london" 1,685, "a3 shop to let in south east london" 1,530, plus D1/SME queries. We have SE London stock (Wild’s Rents, Spa Road, Lancaster House, Hither Green Studios) but no hub. /greater-london/south-west/ has 12,438 impr and 0 clicks.',
+  l:'Wild’s Rents, Spa Road, Lancaster House, Hither Green listings'},
+ {t:'Commercial property to let in Leyton',u:'/greater-london/east-london/leyton/',type:'Location hub',p_:1,imp:12426,
+  e:'8 Leyton head terms worth 12,426 impr at positions 22–29 ("commercial property in leyton" 2,373, "to rent in leyton" 2,046, industrial, retail and warehouse variants). Traffic is split across building pages and a PDF.',
+  l:'Leyton Business Centre, Leyton High Road, Cody Road, East London hub'},
+ {t:'Shops and retail units to rent in Birmingham',u:'/commercial-property-to-let-in-the-west-midlands/birmingham/retail/ (rebuild)',type:'Landing',p_:1,imp:8448,
+  e:'"shops to rent in birmingham" 2,642 (pos 13.7), "retail units to rent in birmingham" 1,526, "shops to let birmingham" 1,473 and others. The existing retail page only gets 659 impressions at pos 27, so this is effectively a new page.',
+  l:'Birmingham hub, opening a retail business guide'},
+ {t:'Short-term and flexible commercial leases explained',u:'/resource/short-term-commercial-leases/',type:'Guide',p_:2,imp:6489,
+  e:'"short term commercial lease" 6,079 impr at pos 13 with 3 clicks, plus 410 impr of "where can I find short-term / flexible terms" questions. Replaces two weak posts (pos 23 and 33).',
+  l:'/short-term-let/ listings'},
+ {t:'Land and open storage to let in Birmingham and the West Midlands',u:'/west-midlands/land-to-let/',type:'Landing',p_:2,imp:6422,
+  e:'"land to let birmingham" 1,505, "land to rent in birmingham" 1,364, "land for rent birmingham" 1,231, "land to rent birmingham" 1,017, "land to rent west midlands" 537, plus "open storage yard to rent" 768. No page targets land. Only build if there is stock.',
+  l:'Yard pages'},
+ {t:'Hobby, maker and creative space to rent',u:'/resource/hobby-and-maker-space-to-rent/',type:'Landing',p_:2,imp:3524,
+  e:'"hobby space for rent" 796, "creative workspace for rent" 773, "shared workshop space for rent" 742, "creative studio space for rent" 717, "creative space for rent" 496. Our /studio/ page sits at pos 34.',
+  l:'Side-hustle post, studio pages, small workshop listings'},
+ {t:'Questions to ask before renting a commercial property (checklist)',u:'/resource/commercial-property-renting-checklist/',type:'Guide',p_:2,imp:497,
+  e:'"what to look for when leasing commercial property" (196), "what do I need to rent a commercial property" (123), "questions to ask when renting / leasing / viewing" (178). Good for links and enquiries.',
+  l:'Commercial lease guide, renting guide'},
+ {t:'Office space calculator: how much space do I need?',u:'/resource/office-space-calculator/',type:'Tool',p_:3,imp:763,
+  e:'"how many people can fit in 1,000 sq ft office" 304 plus 29 sizing questions (459 impr). Interactive tools earn links. Existing per-person post sits at pos 30.',
+  l:'Office pages, floor-space-per-person post'},
+];
+const tn=document.getElementById('t-new');
+h=`<thead><tr><th>Priority</th><th>New page</th><th>Type</th><th class="r">Impr. signal</th><th>Evidence from the data</th><th>Link from</th></tr></thead><tbody>`;
+nw.forEach(r=>{h+=`<tr><td>${chip(r.p_)}</td><td style="min-width:220px"><b>${esc(r.t)}</b><span class="q mono" style="font-size:.74rem;margin-top:4px">${esc(r.u)}</span></td><td><span class="chip kind new">${r.type}</span></td><td class="r">${fmt(r.imp)}</td><td style="min-width:280px">${esc(r.e)}</td><td style="min-width:160px" class="muted">${esc(r.l)}</td></tr>`});
+tn.innerHTML=h+'</tbody>';
+
+/* ---------- 3 long-tail clusters ---------- */
+const C=[
+ {n:'Building insurance: landlord or tenant?',imp:4599,clk:1,target:'/latest-commercial-property-news/are-tenants-liable-for-building-insurance-when-letting-commercial-property/',k:'Existing',
+  q:[['who is responsible for commercial building insurance landlord or tenant',2108,43.3],['who should pay building insurance on commercial property',985,14.8],['who pays building insurance landlord or tenant uk',707,35.9],['who is responsible for buildings insurance on a commercial property',314,16.1],['does a tenant have to pay building insurance',127,39.2],['who pays building insurance landlord or tenant commercial',118,13.6],['do commercial tenants have to pay building insurance',117,23.4]],
+  h2:'Who pays building insurance on a commercial property: landlord or tenant?',
+  ans:'In most UK commercial leases the landlord arranges buildings insurance and recovers the premium from the tenant, either as "insurance rent" or through the service charge. The tenant normally insures its own contents, stock and fit-out, and takes out public liability cover. On a full repairing and insuring lease of a whole building, the lease may require the tenant to insure. Always check the insurance clause in your lease.'},
+ {n:'South and North West London: industrial units and shops by use class',imp:4491,clk:0,target:'New: /greater-london/south-east-london/',k:'New',
+  q:[['light industrial units to let south east london',1685,26.6],['a3 shop to let in south east london',1530,21.2],['d1 property to let in north west london',558,9.1],['a3 shop to let in south west london',308,22.4],['sme property to let in south east london',133,34.1],['where’s a good place to open a small warehouse in south london?',34,7.2]],
+  h2:'Light industrial units and shops to let in South East London',
+  ans:'Pall Mall Estates has light industrial units, workshops and studios to let across South East London, including <span class="ph">[list estates and postcodes]</span>. Looking for an A3 or D1 unit? Those use classes were replaced in 2020: cafés and restaurants (A3) now sit in Class E, and most D1 uses moved to Class E or F1. Any Class E unit can usually switch between those uses without planning permission, subject to its planning conditions.'},
+ {n:'Rental costs and price per sq ft',imp:4330,clk:0,target:'New: /resource/how-much-does-it-cost-to-rent-a-workshop/',k:'New',
+  q:[['how much does it cost to rent a workshop',1138,18.0],['how much is it to rent a workshop',763,17.1],['rent a workshop for a day near me',465,34.1],['how much does a commercial lease cost uk',464,48.1],['what is the price per square foot for commercial property in north london',349,17.2],['north london commercial property price per square foot',198,17.4],['how much does it cost to rent a warehouse',112,22.0],['how much to rent a 10000 sq ft warehouse',49,16.7]],
+  h2:'How much does it cost to rent a workshop?',
+  ans:'Workshop rents are quoted per square foot per year. Across our portfolio, small workshops typically cost <span class="ph">[£X–£Y per sq ft in the West Midlands, £X–£Y in London]</span>, so a 1,000 sq ft unit costs around <span class="ph">[£ per month]</span>. On top of rent, budget for business rates, service charge, buildings insurance (usually recharged), utilities, and VAT if the landlord has opted to tax. All-inclusive short-term units are the easiest to budget for.'},
+ {n:'Commercial lease basics and landlord duties',imp:2427,clk:1,target:'/resource/the-basics-of-a-commercial-lease/',k:'Existing',
+  q:[['what is a landlord responsible for in a commercial lease',489,63.9],['what types of leases are the most common for office',166,12.5],['what to look for when leasing commercial property',196,8.2],['what do i need to rent a commercial property',123,16.5],['questions to ask when renting a commercial property',154,14.8],['how does a lease work for a business',64,13.6],['what is a break clause in a lease',232,89.2],['what does triple net mean on a commercial lease',40,14.5]],
+  h2:'What is a landlord responsible for in a commercial lease?',
+  ans:'It depends on the lease. Most UK commercial leases are full repairing and insuring (FRI), which puts repairs, maintenance and running costs on the tenant. The landlord typically insures the building, maintains structure and common parts in multi-let buildings, and recovers those costs through the service charge. A break clause lets the landlord, tenant or both end the lease early on set dates, usually by giving written notice and meeting set conditions.'},
+ {n:'Living in a commercial property',imp:1820,clk:2,target:'/latest-commercial-property-news/can-commercial-property-be-lived-in/',k:'Existing',
+  q:[['can you live in a commercial property uk',227,7.0],['can you buy a commercial property and live in it',223,6.9],['can i buy a commercial property and live in it',152,7.7],['can you buy a warehouse and live in it',85,7.7],['can you rent a commercial property and live in it',81,6.1],['can you live in an industrial unit uk',71,5.7],['is it legal to live in a commercial property',33,8.1]],
+  h2:'Can you live in a commercial property in the UK?',
+  ans:'Not legally without the right planning use. Commercial, industrial and warehouse buildings (Class E, B2 and B8) cannot be used as a home unless planning permission for residential use (Class C3) is granted, or a permitted development right applies, and the conversion meets Building Regulations. Owning the building does not change this. Commercial leases also normally forbid residential use.'},
+ {n:'Regional industrial property searches',imp:1979,clk:0,target:'/north-west/, /south-east/, /commercial-property-to-let-in-the-south-west/, East of England hub',k:'Existing',
+  q:[['industrial property to rent in the north west',541,14.8],['commercial units to let in city of london',270,50.6],['industrial property to rent in the south east',269,10.2],['industrial property to rent in the south west',253,9.7],['industrial space to let in east of england',97,15.0],['logistics space to rent in east of england',84,17.9]],
+  h2:'Industrial property to rent in the North West',
+  ans:'Open each region hub with one sentence naming the region, the property types and how many units are available now, for example: "Pall Mall Estates has <span class="ph">[N]</span> industrial units, workshops and yards to rent across the North West, in <span class="ph">[Manchester, Stoke-on-Trent, Stockport…]</span>." Then list towns with links. Reuse the same pattern for the South East, South West and East of England.'},
+ {n:'Opening a shop',imp:805,clk:0,target:'/resource/opening-a-retail-business-in-the-uk/',k:'Existing',
+  q:[['i want to open my own shop uk',298,18.4],['what are the legal requirements for starting a shops business',164,18.5],['what are the legal requirements for starting a newsagents business',150,15.3],['how much does it cost to open a small shop uk',55,56.8],['how to open a shop in the uk',39,12.1]],
+  h2:'What do you need to open a shop in the UK?',
+  ans:'You need premises with the right planning use (Class E covers most shops), your business registered with HMRC, business rates set up with the local council, licences for what you sell (a newsagent may need alcohol, tobacco and lottery registrations), insurance (employers’ liability is compulsory once you employ staff), and a fire risk assessment.'},
+ {n:'Business rates and stamp duty for tenants',imp:663,clk:0,target:'/latest-commercial-property-news/all-you-need-to-know-about-business-rates/ and /sdlt-what-you-need-to-know-about-stamp-duty-land-tax/',k:'Existing',
+  q:[['what is stamp duty land tax for tenants',169,72.7],['what is a rateable value of a property',180,74.0],['who pays stamp duty land tax landlord or tenant',56,45.7],['do you pay business rates on serviced offices',43,77.5],['who pays the rates on a commercial rental property',27,72.4]],
+  h2:'Do tenants pay stamp duty on a commercial lease?',
+  ans:'Yes, the tenant pays. SDLT on a new commercial lease is charged on the net present value of the rent: 0% up to £150,000, 1% from £150,001 to £5 million and 2% above that, plus SDLT on any premium. Business rates are normally paid by the occupier and are based on the rateable value, the Valuation Office Agency’s estimate of the property’s annual rent.'},
+ {n:'Lease registration',imp:547,clk:8,target:'/resource/why-should-you-register-a-commercial-lease/',k:'Existing',
+  q:[['when does a lease need to be registered',200,6.1],['does a commercial lease need to be registered',173,10.7],['does a 5 year lease need to be registered',56,5.7],['does a 7 year lease need to be registered',48,11.3],['does a lease of 7 years have to be registered',23,11.5]],
+  h2:'Does a commercial lease need to be registered?',
+  ans:'In England and Wales, a lease granted for more than 7 years must be registered with HM Land Registry, and the application should be made within 2 months of completion. Leases of 7 years or less, including a typical 5-year lease, usually don’t need to be registered.'},
+ {n:'Office size and serviced offices',imp:692,clk:0,target:'/latest-commercial-property-news/how-much-floor-space-does-my-business-need-per-person/ and /serviced-vs-non-serviced-offices-the-pros-and-cons/',k:'Existing',
+  q:[['how many people can fit in 1000 sq feet office',304,11.3],['what is the difference between a serviced office and a conventional office',140,16.8],['typical size large commercial office building square feet',91,3.4],['how many square meters office space per person',34,78.5],['how much office space do i need per employee?',17,8.9]],
+  h2:'How many people can fit in a 1,000 sq ft office?',
+  ans:'Plan for about 80–100 sq ft (7.5–9.5 m²) per person in a typical open-plan office, so a 1,000 sq ft office fits around 10–12 people. The legal minimum under the Workplace Regulations is 11 cubic metres per person, which is far tighter than most businesses want. A serviced office comes furnished with rent, rates and bills in one monthly fee on a flexible agreement; a conventional office is leased unfurnished for longer, with those costs paid separately.'},
+ {n:'Short-term and flexible leases',imp:410,clk:0,target:'/short-term-let/ and new short-term leases guide',k:'Existing',
+  q:[['where can i find retail spaces that allow for short-term leases?',277,6.6],['where can i find flexible terms commercial lettings in london?',21,7.9],['could you help me locate short-term rental agreements for commercial spaces?',21,13.4],['short-term rental while main premises are being refurbished (AI prompt)',20,3.1]],
+  h2:'Where can I find commercial space on a short-term lease?',
+  ans:'Pall Mall Estates lets <span class="ph">[workshops, studios, retail and industrial units]</span> on short-term and flexible terms from <span class="ph">[minimum term]</span>, with <span class="ph">[notice period / all-inclusive rent]</span>. Short-term lets suit start-ups, seasonal stock and businesses waiting for a refurbishment to finish. Browse available short-term units below.'},
+ {n:'VAT on commercial rent',imp:407,clk:2,target:'/latest-commercial-property-news/how-does-vat-work-when-leasing-commercial-property/',k:'Existing',
+  q:[['how to calculate vat for a commercial landlord business',123,23.1],['how to avoid paying vat on commercial property',73,34.5],['how does vat work on leased business assets uk',58,2.8],['do you pay vat on commercial property rent',39,6.4],['do you have to pay vat on commercial property',17,13.7]],
+  h2:'Do you pay VAT on commercial property rent?',
+  ans:'Only if the landlord has opted to tax the property. Commercial rent is exempt from VAT by default. Once a landlord opts to tax, VAT at the standard 20% is charged on the rent and usually the service charge. VAT-registered tenants can normally reclaim it; tenants who can’t reclaim VAT, such as some charities and financial businesses, should check before signing.'},
+ {n:'Commercial insurance types',imp:941,clk:0,target:'/latest-commercial-property-news/what-is-commercial-property-and-casualty-insurance/',k:'Existing',
+  q:[['what does commercial property and casualty insurance cover?',179,6.5],['do commercial landlord businesses need public liability insurance',119,63.4],['what insurance do i need for a commercial property',118,58.7],['do i need employers liability insurance for my commercial landlord business',117,61.9],['what is property and casualty insurance and how does it work in great britain',73,6.8]],
+  h2:'What does commercial property and casualty insurance cover?',
+  ans:'"Property and casualty" is a US term. In the UK it means two kinds of cover: commercial property insurance for the building, contents and stock, and liability insurance for injury or damage to others. Public liability is optional but strongly advised; employers’ liability is a legal requirement once you employ staff.'},
+ {n:'Choosing a fit-out contractor',imp:400,clk:0,target:'/fit-out/',k:'Existing',
+  q:[['guide to choosing an office fit out partner',88,14.2],['how do i choose an office fit-out company in the uk',76,4.9],['how to choose a commercial fit out contractor',42,9.3],['what factors should i consider when selecting a commercial fit-out service?',31,8.6],['what is included in a commercial fit out',23,88.1]],
+  h2:'How do I choose a commercial fit-out contractor?',
+  ans:'Check experience with your type of space, references and photos from finished projects, whether they offer design and build, insurance and CDM compliance, and a programme that fits your lease start date. Get the landlord’s consent for alterations (a licence for alterations) before work starts.'},
+ {n:'Working on cars and vehicle yards',imp:254,clk:0,target:'New: /workshop/garage-and-mechanic-workshops/',k:'New',
+  q:[['can i rent a space to work on my car',87,52.5],['rent a space to work on my car',70,48.2],['secure yard for storing vehicles and materials (AI prompt)',47,2.5],['what’s it like renting commercial property in london for a garage or mot centre?',16,3.6],['what should i look for when renting a commercial unit for a garage or mot centre?',14,5.1]],
+  h2:'Can I rent a space to work on my car?',
+  ans:'Yes. You can rent a workshop or garage unit to work on vehicles, but check that the planning use allows it (vehicle repair is usually B2 general industrial), that the lease permits vehicle repair, and that the unit has the ventilation, drainage and power you need.'},
+ {n:'Trade counters and 24-hour access',imp:184,clk:0,target:'/latest-commercial-property-news/the-key-to-a-trade-counter-that-works-for-you-and-your-customers/ and /trade/',k:'Existing',
+  q:[['which industrial estates have 24 hour warehouse access?',67,8.6],['how do i find units suitable for trade counter operations?',65,8.5],['where can i find light industrial units and trade counters to let in major industrial estates?',31,6.6],['what is a trade counter unit and what kinds of businesses use them?',18,7.1]],
+  h2:'What is a trade counter unit?',
+  ans:'A trade counter unit is a light industrial or warehouse unit with a customer-facing sales counter, used by builders’ merchants and plumbing, electrical and motor parts suppliers. Look for main-road visibility, customer parking and easy loading. <span class="ph">[List estates with 24-hour access]</span>.'},
+ {n:'Use classes',imp:149,clk:0,target:'/latest-commercial-property-news/what-are-the-key-differences-in-commercial-property-classifications/',k:'Existing',
+  q:[['what’s the difference between class e and b2 commercial properties?',114,49.8],['what types of business premises can i buy with class e planning?',35,79.6]],
+  h2:'What is the difference between Class E and B2?',
+  ans:'Class E covers commercial, business and service uses such as shops, cafés, offices, gyms, clinics and light industry that can sit near homes. B2 is general industrial use that can’t, such as vehicle repair or heavy manufacturing. Moving between Class E uses doesn’t need planning permission; moving into B2 usually does.'},
+];
+const host=document.getElementById('clusters');
+host.innerHTML=C.map(c=>`<article class="cluster"><div class="left">
+  <div class="c-head"><h3>${esc(c.n)}</h3><span class="chip kind ${c.k==='New'?'new':''}">${c.k} page</span></div>
+  <span class="c-tot">${fmt(c.imp)} impressions · ${c.clk} clicks</span>
+  <table class="qlist"><tbody>${c.q.map(q=>`<tr><td>${esc(q[0])}</td><td class="r">${fmt(q[1])}</td><td class="r">pos ${q[2]}</td></tr>`).join('')}</tbody></table>
+ </div><div class="right">
+  <span class="eyebrow">Host page</span><span class="url">${esc(c.target)}</span>
+  <span class="eyebrow" style="margin-top:6px">H2 to add near the top</span><span class="h2s">${esc(c.h2)}</span>
+  <span class="eyebrow" style="margin-top:6px">Draft answer</span><p class="ans">${c.ans}</p>
+ </div></article>`).join('');
+})();
+</script>
