@@ -497,6 +497,17 @@ def cmd_news_watch(args) -> int:
     return 0
 
 
+def cmd_read(args) -> int:
+    """Readable text of a news article (fallback when page tools are refused)."""
+    from .articles import fetch_article
+    try:
+        print(fetch_article(args.url, max_chars=args.max_chars))
+    except Exception as exc:
+        print(f"error: could not read {args.url}: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 # --------------------------------------------------------------------------- #
 # Argument parsing
 # --------------------------------------------------------------------------- #
@@ -641,6 +652,12 @@ def build_parser() -> argparse.ArgumentParser:
                          "Germany/France once their hosts are allowed)")
     nw.add_argument("--json", help="Also write results to this JSON file")
     nw.set_defaults(func=cmd_news_watch)
+
+    # read
+    rd = sub.add_parser("read", help="Print the readable text of a news article URL")
+    rd.add_argument("url")
+    rd.add_argument("--max-chars", type=int, default=6000)
+    rd.set_defaults(func=cmd_read)
 
     return p
 

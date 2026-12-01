@@ -120,10 +120,21 @@ def _score(a: str, b: str) -> float:
     return max(ratio, 0.6 * ratio + 0.4 * overlap, 0.5 * ratio + 0.5 * prefix)
 
 
-def resolve(feed_name: str, known: Iterable[str], threshold: float = 0.72) -> Optional[str]:
-    """Map a feed team name to one of ``known`` ratings names, or ``None``."""
+def resolve(feed_name: str, known: Iterable[str], threshold: float = 0.72,
+            strict: bool = False) -> Optional[str]:
+    """Map a feed team name to one of ``known`` ratings names, or ``None``.
+
+    ``strict`` (used for cups, where non-league clubs appear): a non-exact
+    match is rejected if the feed name has a word the matched club's full name
+    does not, e.g. "Plymouth Parkway" must not become "Plymouth" (Argyle).
+    """
     known = list(known)
     feed_name = feed_name.strip()
+    if strict:
+        hit = resolve(feed_name, known, threshold)
+        if hit is None or normalise(hit) == normalise(feed_name) or ALIASES.get(normalise(feed_name)) == hit:
+            return hit
+        return hit if _extra_words_ok(feed_name, hit) else None
     if feed_name in known:
         return feed_name
     by_norm = {normalise(k): k for k in known}
@@ -162,3 +173,30 @@ def _shares_token(a: str, b: str) -> bool:
     ta = [t for t in _core(a).split() if len(t) >= 3]
     tb = [t for t in _core(b).split() if len(t) >= 3]
     return any(x == y or x.startswith(y) or y.startswith(x) for x in ta for y in tb)
+
+
+# Words that legitimately appear in full English/Scottish club names but are
+# dropped in football-data short names ("Plymouth Argyle" -> "Plymouth").
+_CLUB_WORDS = {"city", "town", "united", "county", "rovers", "wanderers", "athletic", "albion", "harriers",
+               "borough", "orient", "stanley", "alexandra", "argyle", "hotspur", "wednesday", "dons", "academical",
+               "thistle", "north", "end", "forest", "villa", "palace", "and", "hove", "rangers", "park", "fc", "afc"}
+
+
+def _full_name_words(short: str) -> set:
+    """Words of the club's full name, from the BBC feed slugs where known."""
+    from .news_feeds import CLUBS
+    for clubs in CLUBS.values():
+        if short in clubs:
+            return set(clubs[short].split("-"))
+    return set()
+
+
+def _extra_words_ok(feed_name: str, matched: str) -> bool:
+    short = set(_core(matched).split())
+    exact = short | _full_name_words(matched) | _CLUB_WORDS
+    for w in _core(feed_name).split():
+        # Exact word, or the short name abbreviates it ("Peterboro" -> Peterborough).
+        if w in exact or any(len(h) >= 3 and w.startswith(h) for h in short):
+            continue
+        return False
+    return True

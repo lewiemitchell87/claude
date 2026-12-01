@@ -115,7 +115,7 @@ def build_league_model(league: League, today: date, fetch: Callable[[str], str],
         raise RuntimeError(f"only {len(matches)} matches of history for {league.name}")
     ratings = fit_dixon_coles(matches, xi=cfg.xi)
     games: Dict[str, int] = {}
-    recent = sorted(matches, key=lambda m: m.match_date or date.min)[-400:]
+    recent = [m for m in matches if m.match_date and m.match_date >= today - timedelta(days=400)]
     for m in recent:
         games[m.home] = games.get(m.home, 0) + 1
         games[m.away] = games.get(m.away, 0) + 1
@@ -177,7 +177,8 @@ def _best_book_price(books, market, sel):
 def analyse_fixture(ev: EventBooks, lm: LeagueModel, cfg: ResearchConfig) -> FixtureReport:
     rep = FixtureReport(lm.league.name, lm.league.odds_key, ev.home, ev.away, ev.commence_time)
     known = lm.ratings.teams
-    h, a = resolve(ev.home, known), resolve(ev.away, known)
+    strict = bool(lm.league.extra_codes) and "cup" in lm.league.name.lower()   # cups include non-league sides
+    h, a = resolve(ev.home, known, strict=strict), resolve(ev.away, known, strict=strict)
     if not h or not a:
         rep.skipped = f"unmatched team name(s): {ev.home if not h else ''} {ev.away if not a else ''}".strip()
         return rep
@@ -416,13 +417,19 @@ def run_research(
         for ev in events:
             reports.append(analyse_fixture(ev, lm, cfg))
     shortlist = build_shortlist(reports, cfg)
-    diffs = [r.xg_home + r.xg_away - r.market_total_xg for r in reports
-             if not r.skipped and r.market_total_xg is not None]
+    # Compare *probabilities* (model vs de-vigged sharp P(Under 2.5)). Comparing
+    # goal totals instead overstates the gap: inverting a Poisson model on the
+    # market's O/U price inflates the market's implied total by ~0.15-0.2 goals
+    # (real goal counts are more spread out than Poisson).
+    diffs = [r.model["over_under_2.5"]["under"] - r.sharp["over_under_2.5"]["under"] for r in reports
+             if not r.skipped and "over_under_2.5" in r.model and "under" in r.sharp.get("over_under_2.5", {})
+             and r.sharp["over_under_2.5"].get("_source") not in ("betfair_mid", "matchbook_mid")]
     if len(diffs) >= 10:
         bias = sum(diffs) / len(diffs)
-        msg = (f"model calibration: raw model total goals average {bias:+.2f} vs the market "
+        msg = (f"model calibration: raw model P(Under 2.5) averages {bias * 100:+.1f} pts vs the sharp market "
                f"across {len(diffs)} fixtures")
-        warnings.append(msg + (" - SYSTEMATIC BIAS, treat goals ideas with suspicion" if abs(bias) > 0.15 else " (ok)"))
+        warnings.append(msg + (" - SYSTEMATIC BIAS, treat goals ideas with suspicion" if abs(bias) > 0.05
+                               else " (within normal range)"))
     return ResearchResult(now.isoformat(), (t0, t1), asdict(cfg), reports, shortlist, warnings,
                           getattr(odds_source, "remaining", None))
 

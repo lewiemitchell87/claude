@@ -345,3 +345,48 @@ def test_news_watch_europe_matches_league_feed_items(monkeypatch, tmp_path):
     fx = json.load(open(out))["fixtures"]
     assert [f["fixture"] for f in fx] == ["Cagliari v AC Milan"]
     assert [h["link"] for h in fx[0]["headlines"]] == ["https://g/1"]     # Inter story not matched to Milan
+
+
+# --- 1 Dec fixes: unsupported leagues, cups, article reader, probability bias check ---
+def test_unsupported_odds_api_leagues_removed_and_cups_added():
+    from footyvalue.leagues import LEAGUES_BY_KEY
+    for k in ("soccer_england_national_league", "soccer_scotland_championship",
+              "soccer_scotland_league_one", "soccer_scotland_league_two"):
+        assert k not in LEAGUES_BY_KEY
+    fa = LEAGUES_BY_KEY["soccer_fa_cup"]
+    urls = history_urls(fa, date(2026, 12, 1), seasons=2)
+    codes = {u.rsplit("/", 1)[1][:-4] for u in urls}
+    assert codes == {"E0", "E1", "E2", "E3", "EC"} and len(urls) == 10
+    assert "SC1" in {u.rsplit("/", 1)[1][:-4] for u in history_urls(LEAGUES_BY_KEY["soccer_spl"], date(2026, 12, 1))}
+
+
+def test_extract_text_prefers_article_body():
+    from footyvalue.articles import extract_text
+    body = " ".join(["Marco Silva restores his strongest eleven for the visit of Famalicao tonight."] * 3)
+    page = ("<html><head><title>Benfica news</title><script>var x='ignore me please';</script></head><body>"
+            "<ul><li>Ten winter boots you will want to wear with everything this season</li></ul>"
+            + "".join(f'<p class="news-content__paragraph">{body} {i}</p>' for i in range(4))
+            + "<footer><p>Copyright notice that is long enough to count as a paragraph</p></footer></body></html>")
+    t = extract_text(page)
+    assert t.startswith("Benfica news") and "strongest eleven" in t
+    assert "winter boots" not in t and "Copyright" not in t and "ignore me" not in t
+
+
+def test_bias_warning_compares_probabilities():
+    res = _demo_run()
+    lines = [w for w in res.warnings if w.startswith("model calibration")]
+    assert all("P(Under 2.5)" in w for w in lines)
+
+
+@pytest.mark.parametrize("feed,expected", [
+    ("Plymouth Parkway FC", None),            # non-league; must not become Plymouth Argyle
+    ("Plymouth Argyle", "Plymouth"),
+    ("Kidderminster Harriers FC", "Kidderminster"),
+    ("Stockport County FC", "Stockport"),
+    ("Peterborough United", "Peterboro"),
+    ("Sheffield Wednesday", "Sheffield Weds"),
+    ("Wimborne Town FC", None),
+])
+def test_strict_cup_matching(feed, expected):
+    known = ["Plymouth", "Kidderminster", "Stockport", "Peterboro", "Sheffield Weds", "Barnet", "Bradford"]
+    assert resolve(feed, known, strict=True) == expected

@@ -11,14 +11,16 @@ football-data.co.uk publishes two families of CSV:
 
 Odds API sport keys can change; the research run validates each against the
 free ``/v4/sports`` endpoint and skips (with a warning) any that are unknown or
-out of season. Edit ``LEAGUES`` to add or remove competitions.
+out of season. The Odds API does not offer the National League or the Scottish
+Championship/League One/League Two (checked 1 Dec 2026), so they are not listed;
+their clubs still have BBC feeds for team news. Edit ``LEAGUES`` to add or remove competitions.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 FD_BASE = "https://www.football-data.co.uk"
 
@@ -34,6 +36,9 @@ class League:
     # Rough prior on market efficiency; thinner markets tend to be softer but
     # also less liquid on the exchange. Used only for ranking/notes.
     liquidity: str = "medium"  # "high" | "medium" | "low"
+    # Extra football-data codes fitted together with ``fd_code`` (one combined
+    # model), e.g. cups that mix divisions.
+    extra_codes: Tuple[str, ...] = ()
 
 
 LEAGUES: List[League] = [
@@ -42,11 +47,14 @@ LEAGUES: List[League] = [
     League("soccer_efl_champ", "Championship", "England", "E1", group="uk", liquidity="high"),
     League("soccer_england_league1", "League One", "England", "E2", group="uk"),
     League("soccer_england_league2", "League Two", "England", "E3", group="uk"),
-    League("soccer_england_national_league", "National League", "England", "EC", group="uk", liquidity="low"),
-    League("soccer_spl", "Scottish Premiership", "Scotland", "SC0", group="uk"),
-    League("soccer_scotland_championship", "Scottish Championship", "Scotland", "SC1", group="uk", liquidity="low"),
-    League("soccer_scotland_league_one", "Scottish League One", "Scotland", "SC2", group="uk", liquidity="low"),
-    League("soccer_scotland_league_two", "Scottish League Two", "Scotland", "SC3", group="uk", liquidity="low"),
+    League("soccer_spl", "Scottish Premiership", "Scotland", "SC0", group="uk",
+           extra_codes=("SC1",)),        # SC1 so promoted/relegated clubs keep history
+    # Cups mix divisions: one combined English model (top four tiers + National
+    # League). Non-league sides below that have no data and are skipped.
+    League("soccer_fa_cup", "FA Cup", "England", "E0", group="uk", liquidity="medium",
+           extra_codes=("E1", "E2", "E3", "EC")),
+    League("soccer_england_efl_cup", "EFL Cup", "England", "E0", group="uk", liquidity="medium",
+           extra_codes=("E1", "E2", "E3")),
     # --- Big 5 ------------------------------------------------------------------
     League("soccer_spain_la_liga", "La Liga", "Spain", "SP1", group="big5", liquidity="high"),
     League("soccer_italy_serie_a", "Serie A", "Italy", "I1", group="big5", liquidity="high"),
@@ -90,9 +98,10 @@ def history_urls(league: League, today: date, seasons: int = 2) -> List[str]:
         return [f"{FD_BASE}/new/{league.fd_code}.csv"]
     out = []
     start = today.year if today.month >= 7 else today.year - 1
-    for k in range(seasons):
-        y = start - k
-        out.append(f"{FD_BASE}/mmz4281/{y % 100:02d}{(y + 1) % 100:02d}/{league.fd_code}.csv")
+    for code in (league.fd_code,) + tuple(league.extra_codes):
+        for k in range(seasons):
+            y = start - k
+            out.append(f"{FD_BASE}/mmz4281/{y % 100:02d}{(y + 1) % 100:02d}/{code}.csv")
     return out
 
 
