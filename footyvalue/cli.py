@@ -344,11 +344,14 @@ def cmd_research(args) -> int:
 
 def cmd_calibrate(args) -> int:
     """Does the model add anything to market prices? (out-of-sample Brier test)"""
-    from datetime import date, datetime
+    from datetime import date, datetime, timedelta
     from .calibration import run_calibration
     from .research import http_text_fetcher
-    cutoff = datetime.strptime(args.cutoff, "%Y-%m-%d").date() if args.cutoff else \
-        date.today().replace(day=1)
+    if args.cutoff:
+        cutoff = datetime.strptime(args.cutoff, "%Y-%m-%d").date()
+    else:   # 1st of the previous month: leaves a full month of matches to test
+        first = date.today().replace(day=1)
+        cutoff = (first - timedelta(days=1)).replace(day=1)
     res = run_calibration(http_text_fetcher(os.path.join(args.cache_dir, "history")), cutoff, prices=args.prices)
     print(f"Fit before {cutoff}, tested on later matches vs {args.prices} prices")
     for name, n, table, best in (("Match odds", res.n_match_odds, res.match_odds_brier, res.best_match_odds_weight),
@@ -628,7 +631,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # calibrate
     c = sub.add_parser("calibrate", help="Out-of-sample test: does the model beat market prices?")
-    c.add_argument("--cutoff", help="Fit before / test from this date (default: 1st of this month)")
+    c.add_argument("--cutoff", help="Fit before / test from this date (default: 1st of last month)")
     c.add_argument("--prices", choices=["closing", "early"], default="closing")
     c.add_argument("--cache-dir", default="data_cache")
     c.set_defaults(func=cmd_calibrate)
